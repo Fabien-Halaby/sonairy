@@ -75,6 +75,11 @@ const state = {
   analyser: null,
   started: 0,
   timer: null,
+  audioContext: null,
+  audioAnalyser: null,
+  audioNode: null,
+  level: 0,
+  exportUrl: null,
 };
 
 // Formate une durée en secondes sous la forme minutes et secondes.
@@ -188,11 +193,12 @@ function screen(canvas) {
   return { context, width, height };
 }
 
-// Dessine le signal du lecteur et colore la partie déjà écoutée.
+// Dessine le signal du lecteur et anime les barres proches de la tête de lecture.
 // Paramètres :
 // - values : pics normalisés de la forme d’onde.
 // - progress : progression de lecture comprise entre 0 et 1.
-function draw(values, progress = 0) {
+// - level : niveau sonore instantané compris entre 0 et 1.
+function draw(values, progress = 0, level = 0) {
   const view = screen(elements.wave);
   const context = view.context;
   const data = values.length ? values : new Array(72).fill(0.04);
@@ -203,9 +209,16 @@ function draw(values, progress = 0) {
   context.fillStyle = "rgba(255,255,255,0.16)";
   context.fillRect(0, middle, view.width, 1);
   for (let index = 0; index < data.length; index += 1) {
-    const pulse = !elements.audio.paused && Math.abs(index / data.length - progress) < 0.012 ? 1.18 : 1;
-    const height = Math.max(4, data[index] * (view.height - 16) * pulse);
-    context.fillStyle = index / data.length <= progress ? "#d9ff4a" : "rgba(255,255,255,0.34)";
+    const position = index / data.length;
+    const distance = Math.abs(position - progress);
+    const influence = Math.exp(-(distance * distance) / 0.0018);
+    const pulse = 1 + level * 0.72 * influence;
+    const height = Math.min(view.height - 6, Math.max(4, data[index] * (view.height - 16) * pulse));
+    if (distance < 0.004 && !elements.audio.paused) {
+      context.fillStyle = "#ffffff";
+    } else {
+      context.fillStyle = position <= progress ? "#d9ff4a" : "rgba(255,255,255,0.34)";
+    }
     context.beginPath();
     context.roundRect(index * (width + gap), middle - height / 2, width, height, width / 2);
     context.fill();
@@ -333,7 +346,7 @@ function render() {
   elements.current.textContent = format(elements.audio.currentTime);
   elements.duration.textContent = format(duration);
   if (!state.media) {
-    draw(state.mode === "result" ? state.resultPeaks : state.sourcePeaks, progress);
+    draw(state.mode === "result" ? state.resultPeaks : state.sourcePeaks, progress, state.level);
   }
 }
 
@@ -347,6 +360,17 @@ function tick() {
     state.frame = requestAnimationFrame(tick);
     return;
   }
+  if (state.audioAnalyser && !elements.audio.paused) {
+    const values = new Float32Array(state.audioAnalyser.fftSize);
+    state.audioAnalyser.getFloatTimeDomainData(values);
+    let peak = 0;
+    for (const value of values) {
+      peak = Math.max(peak, Math.abs(value));
+    }
+    state.level = Math.max(Math.min(1, peak), state.level * 0.8);
+  } else {
+    state.level *= 0.82;
+  }
   render();
   if (!elements.audio.paused) {
     state.frame = requestAnimationFrame(tick);
@@ -359,8 +383,7 @@ async function metadata() {
     const duration = Number.isFinite(elements.audio.duration) ? elements.audio.duration : state.pending.time;
     elements.audio.currentTime = Math.min(state.pending.time, Math.max(0, duration - 0.05));
     if (state.pending.playing) {
-      await elements.audio.play();
-      state.frame = requestAnimationFrame(tick);
+      await play();
     }
     state.pending = null;
   }
@@ -370,9 +393,26 @@ async function metadata() {
 // Remet le lecteur au début lorsque la lecture se termine.
 function ended() {
   cancelAnimationFrame(state.frame);
+  state.level = 0;
   elements.audio.currentTime = 0;
   elements.state.textContent = "Terminé";
   render();
+}
+
+// Prépare l’analyseur Web Audio qui synchronise le signal avec le son réellement joué.
+async function prepareAudio() {
+  if (!state.audioContext) {
+    state.audioContext = new AudioContext();
+    state.audioNode = state.audioContext.createMediaElementSource(elements.audio);
+    state.audioAnalyser = state.audioContext.createAnalyser();
+    state.audioAnalyser.fftSize = 2048;
+    state.audioAnalyser.smoothingTimeConstant = 0.72;
+    state.audioNode.connect(state.audioAnalyser);
+    state.audioAnalyser.connect(state.audioContext.destination);
+  }
+  if (state.audioContext.state === "suspended") {
+    await state.audioContext.resume();
+  }
 }
 
 // Démarre ou met en pause l’écoute de la version sélectionnée.
@@ -380,14 +420,21 @@ async function play() {
   if (!elements.audio.src) {
     return;
   }
-  if (elements.audio.paused) {
-    await elements.audio.play();
-    elements.state.textContent = state.mode === "result" ? "Nettoyé" : "Original";
-    state.frame = requestAnimationFrame(tick);
-  } else {
-    elements.audio.pause();
-    cancelAnimationFrame(state.frame);
-    elements.state.textContent = "Pause";
+  try {
+    if (elements.audio.paused) {
+      await prepareAudio();
+      await elements.audio.play();
+      elements.state.textContent = state.mode === "result" ? "Nettoyé" : "Original";
+      cancelAnimationFrame(state.frame);
+      state.frame = requestAnimationFrame(tick);
+    } else {
+      elements.audio.pause();
+      cancelAnimationFrame(state.frame);
+      state.level = 0;
+      elements.state.textContent = "Pause";
+    }
+  } catch (error) {
+    fail(error);
   }
   render();
 }
@@ -681,18 +728,51 @@ async function demo() {
   }
 }
 
-// Télécharge la version nettoyée actuellement affichée.
-function exported() {
+// Libère l’adresse temporaire créée pour un export MP3.
+function revokeExport() {
+  if (state.exportUrl) {
+    URL.revokeObjectURL(state.exportUrl);
+    state.exportUrl = null;
+  }
+}
+
+// Télécharge la version nettoyée en gardant le nom original suivi de _cleaned.
+async function exported() {
   if (!state.resultUrl) {
     toast("Nettoyez d’abord un audio avant de l’exporter.");
     return;
   }
-  const base = state.title.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-") || "audio";
+  const match = state.title.match(/\.([^.]+)$/);
+  const extension = match ? match[1].toLowerCase() : "wav";
+  const base = state.title.replace(/\.[^.]+$/, "") || "audio";
   const link = document.createElement("a");
-  link.href = state.resultUrl;
-  link.download = `${base}-nettoye.wav`;
-  link.click();
-  status("Le fichier WAV nettoyé a été exporté.");
+  try {
+    if (extension === "mp3" && state.item) {
+      busy(true);
+      status("Préparation du fichier MP3 nettoyé…");
+      const response = await fetch(`/api/audio/${state.item}/export`);
+      if (!response.ok) {
+        const data = await response.json().catch(empty);
+        throw new Error(data.detail || "L’export MP3 a échoué.");
+      }
+      revokeExport();
+      state.exportUrl = URL.createObjectURL(await response.blob());
+      link.href = state.exportUrl;
+      link.download = `${base}_cleaned.mp3`;
+    } else {
+      link.href = state.resultUrl;
+      link.download = `${base}_cleaned.wav`;
+    }
+    link.click();
+    status(`Fichier exporté : ${link.download}`);
+    if (state.exportUrl) {
+      setTimeout(revokeExport, 1000);
+    }
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy(false);
+  }
 }
 
 // Met en évidence l’élément d’historique actuellement chargé.

@@ -17,7 +17,7 @@ Le projet est volontairement simple :
 3. Choisir un modèle : **Hybride**, **Wiener** ou **Soustraction**.
 4. Cliquer sur **Nettoyer**. Le bouton reste désactivé tant qu’aucune source n’est chargée.
 5. Comparer **Original** et **Nettoyé** dans le même lecteur, sans perdre la position de lecture.
-6. Exporter le résultat en WAV si nécessaire.
+6. Exporter le résultat si nécessaire. Le nom original est conservé avec `_cleaned` à la fin, par exemple `hira.mp3` devient `hira_cleaned.mp3`.
 
 Les mesures et spectrogrammes sont rangés dans **Détails** pour garder l’interface principale minimaliste.
 

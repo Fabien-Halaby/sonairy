@@ -51,6 +51,10 @@ def test_history():
     assert detail["spectrogram"]["result"]
     audio = client.get(item["resultUrl"])
     assert audio.status_code == 200
+    exported = client.get(f"/api/audio/{item['id']}/export")
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("audio/mpeg")
+    assert len(exported.content) > 1000
     deleted = client.delete(f"/api/history/{item['id']}")
     assert deleted.status_code == 200
     assert client.get(f"/api/history/{item['id']}").status_code == 404

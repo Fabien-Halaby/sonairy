@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import dsp
@@ -220,6 +220,32 @@ def delete(item_id: int):
     with connect() as connection:
         connection.execute("DELETE FROM items WHERE id = ?", (item_id,))
     return {"deleted": item_id}
+
+
+# Exporte la version nettoyée en MP3 lorsque le fichier original était un MP3.
+# Paramètre :
+# - item_id : identifiant de l’élément d’historique.
+# Retour :
+# - Le contenu MP3 de l’audio nettoyé.
+@app.get("/api/audio/{item_id}/export")
+def export(item_id: int):
+    row = find(item_id)
+    path = AUDIO / row["result"]
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Le fichier audio est introuvable.")
+    try:
+        import lameenc
+    except ImportError as error:
+        raise HTTPException(status_code=500, detail="Installez les dépendances avec pip install -r requirements.txt.") from error
+    signal, rate = dsp.decode(path.read_bytes())
+    encoder = lameenc.Encoder()
+    encoder.set_bit_rate(192)
+    encoder.set_in_sample_rate(rate)
+    encoder.set_channels(1)
+    encoder.set_quality(2)
+    frames = (signal * 32767).astype("<i2").tobytes()
+    content = encoder.encode(frames) + encoder.flush()
+    return Response(content=bytes(content), media_type="audio/mpeg")
 
 
 # Sert le fichier original ou nettoyé associé à un élément d’historique.
