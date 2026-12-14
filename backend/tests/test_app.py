@@ -123,6 +123,8 @@ def test_frontend():
     assert "elements.cancel.disabled = !(state.sourceUrl || state.resultUrl)" in text
     assert "function cancel" in text
     assert "resetPlayer();" in text
+    assert "elements.import.disabled = blocked || !empty" in text
+    assert "elements.record.disabled = !state.media && (blocked || !empty)" in text
     assert "Voir comment le nettoyage fonctionne" not in html
     assert "Dans l’enregistrement" not in html
     css = (path.parent / "style.css").read_text()

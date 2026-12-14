@@ -192,9 +192,10 @@ function busy(value) {
 function controls() {
   const playing = !elements.audio.paused && !elements.audio.ended;
   const blocked = state.busy || playing;
-  elements.demo.disabled = blocked;
-  elements.import.disabled = blocked;
-  elements.record.disabled = state.busy || playing;
+  const empty = !state.sourceUrl && !state.resultUrl;
+  elements.demo.disabled = blocked || !empty;
+  elements.import.disabled = blocked || !empty;
+  elements.record.disabled = !state.media && (blocked || !empty);
   elements.clean.disabled = blocked || !state.source;
   elements.export.disabled = blocked || !state.resultUrl;
   elements.model.disabled = blocked;
