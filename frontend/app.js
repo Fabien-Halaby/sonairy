@@ -897,10 +897,10 @@ function load(blob, title, values, rate) {
   }
   resetDetails();
   heading(title, "Audio original", "Écoutez la source ou lancez le nettoyage avec le modèle choisi.");
-  elements.state.textContent = "Prêt";
+  elements.state.textContent = "Chargé";
   switchMode("source");
   busy(false);
-  status("Source chargée. Le bouton Nettoyer est maintenant actif.");
+  status("Audio chargé.");
   renderHistoryActive();
 }
 
@@ -1163,7 +1163,7 @@ function resetPlayer() {
   state.item = null;
   state.mode = "source";
   resetDetails();
-  heading("Importez ou enregistrez un audio", "Prêt", "Le bouton Nettoyer s’activera dès qu’une source sera chargée.");
+  heading("Importez ou enregistrez un audio", "", "");
   elements.state.textContent = "En attente";
   for (const button of all("[data-mode]")) {
     button.classList.toggle("active", button.dataset.mode === "source");
@@ -1267,7 +1267,7 @@ function recordData(event) {
 async function recorded(blob) {
   elements.record.classList.remove("recording");
   elements.record.innerHTML = '<span class="dot"></span> Enregistrer';
-  elements.state.textContent = "Prêt";
+  elements.state.textContent = "Chargé";
   await prepare(blob, "Enregistrement microphone");
 }
 

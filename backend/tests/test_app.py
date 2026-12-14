@@ -105,6 +105,14 @@ def test_frontend():
         assert f'id="{identifier}"' in html
     for term in ("SQLite", "STFT", "ISTFT", "x[n]", "overlap-add"):
         assert term not in html
+    for term in (
+        "Le bouton Nettoyer s’activera",
+        "Souffle · Ventilateur · Voix naturelle",
+        "Importez un fichier ou enregistrez votre voix",
+        "Vos audios",
+    ):
+        assert term not in html
+        assert term not in text
     css = (path.parent / "style.css").read_text()
     assert "position: sticky" in css
     assert "backdrop-filter" in css

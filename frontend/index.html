@@ -12,7 +12,7 @@
     <header>
       <a class="brand" href="#" aria-label="Sonairy">
         <span class="mark">S</span>
-        <span><strong>Sonairy</strong><small>Souffle · Ventilateur · Voix naturelle</small></span>
+        <span><strong>Sonairy</strong></span>
       </a>
       <button class="demo" id="demo" type="button">Essayer la démo</button>
     </header>
@@ -23,9 +23,9 @@
           <div class="track">
             <div class="cover" id="cover" aria-hidden="true"><span></span></div>
             <div class="meta">
-              <span id="kind">Prêt</span>
+              <span id="kind"></span>
               <h1 id="title">Importez ou enregistrez un audio</h1>
-              <p id="subtitle">Le bouton Nettoyer s’activera dès qu’une source sera chargée.</p>
+              <p id="subtitle"></p>
             </div>
             <div class="compare" role="group" aria-label="Comparer les versions">
               <button class="active" type="button" data-mode="source">Original</button>
@@ -89,7 +89,7 @@
           <input id="file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
         </section>
 
-        <p class="status" id="status" role="status">Importez un fichier ou enregistrez votre voix avec le ventilateur en fond.</p>
+        <p class="status" id="status" role="status"></p>
 
         <details class="details" id="details">
           <summary><span class="summary-title">Voir comment le nettoyage fonctionne</span><span>Visualisations</span></summary>
@@ -214,7 +214,6 @@
       <aside class="history" aria-label="Historique des audios nettoyés">
         <div class="history-head">
           <div>
-            <span>Vos audios</span>
             <h2>Historique</h2>
           </div>
           <strong id="count">0</strong>
