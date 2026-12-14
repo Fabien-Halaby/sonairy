@@ -80,6 +80,7 @@ const state = {
   audioNode: null,
   level: 0,
   exportUrl: null,
+  icon: null,
 };
 
 // Formate une durée en secondes sous la forme minutes et secondes.
@@ -201,9 +202,16 @@ function screen(canvas) {
 function draw(values, progress = 0, level = 0) {
   const view = screen(elements.wave);
   const context = view.context;
-  const data = values.length ? values : new Array(72).fill(0.04);
-  const gap = 3;
-  const width = Math.max(2, view.width / data.length - gap);
+  const source = values.length ? values : new Array(72).fill(0.04);
+  const gap = 2;
+  const count = Math.min(source.length, Math.max(48, Math.floor(view.width / 5)));
+  const data = [];
+  for (let index = 0; index < count; index += 1) {
+    const start = Math.floor(index * source.length / count);
+    const end = Math.max(start + 1, Math.floor((index + 1) * source.length / count));
+    data.push(Math.max(...source.slice(start, end)));
+  }
+  const width = Math.max(2, (view.width - (data.length - 1) * gap) / data.length);
   const middle = view.height / 2;
   context.clearRect(0, 0, view.width, view.height);
   context.fillStyle = "rgba(255,255,255,0.16)";
@@ -339,10 +347,13 @@ function render() {
   const duration = Number.isFinite(elements.audio.duration) ? elements.audio.duration : 0;
   const progress = duration > 0 ? elements.audio.currentTime / duration : 0;
   elements.player.classList.toggle("playing", playing);
-  elements.play.innerHTML = playing
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
-    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
-  elements.play.setAttribute("aria-label", playing ? "Pause" : "Écouter");
+  if (state.icon !== playing) {
+    state.icon = playing;
+    elements.play.innerHTML = playing
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    elements.play.setAttribute("aria-label", playing ? "Pause" : "Écouter");
+  }
   elements.current.textContent = format(elements.audio.currentTime);
   elements.duration.textContent = format(duration);
   if (!state.media) {

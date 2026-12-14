@@ -72,5 +72,8 @@ def test_demo():
 # Vérifie que le JavaScript ne contient pas deux fonctions portant le même nom.
 def test_frontend():
     path = Path(__file__).resolve().parents[2] / "frontend" / "app.js"
-    names = re.findall(r"^(?:async )?function ([A-Za-z]+)", path.read_text(), re.M)
+    text = path.read_text()
+    names = re.findall(r"^(?:async )?function ([A-Za-z]+)", text, re.M)
     assert len(names) == len(set(names))
+    assert "if (state.icon !== playing)" in text
+    assert "Math.floor(view.width / 5)" in text
