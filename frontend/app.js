@@ -200,7 +200,7 @@ function controls() {
   elements.model.disabled = blocked;
   elements.recalc.disabled = blocked || !state.source;
   elements.play.disabled = state.busy || !(state.sourceUrl || state.resultUrl);
-  elements.cancel.disabled = !playing;
+  elements.cancel.disabled = !(state.sourceUrl || state.resultUrl);
   elements.clean.textContent = state.busy ? "Nettoyage…" : "Nettoyer";
   elements.recalc.textContent = state.busy ? "Nettoyage…" : "Appliquer";
   for (const button of all("[data-mode]")) {
@@ -208,13 +208,9 @@ function controls() {
   }
 }
 
-// Arrête complètement la lecture en cours et remet le lecteur au début.
+// Annule l’audio chargé et revient à l’écran initial du lecteur.
 function cancel() {
-  elements.audio.pause();
-  elements.audio.currentTime = 0;
-  cancelAnimationFrame(state.frame);
-  state.level = 0;
-  render();
+  resetPlayer();
 }
 
 // Prépare un canvas à la résolution réelle de l’écran.
@@ -1161,20 +1157,31 @@ async function openItem(event) {
   }
 }
 
-// Réinitialise le lecteur après la suppression de l’audio actuellement chargé.
+// Réinitialise complètement le lecteur vers son écran initial.
 function resetPlayer() {
   elements.audio.pause();
   elements.audio.removeAttribute("src");
   elements.audio.load();
+  cancelAnimationFrame(state.frame);
+  if (state.objectUrl) {
+    URL.revokeObjectURL(state.objectUrl);
+    state.objectUrl = null;
+  }
+  revokeExport();
   state.source = null;
   state.sourceUrl = null;
   state.resultUrl = null;
   state.sourcePeaks = [];
   state.resultPeaks = [];
   state.item = null;
+  state.title = "Audio";
   state.mode = "source";
+  state.level = 0;
+  state.pending = null;
+  elements.details.open = false;
   resetDetails();
   heading("Importez ou enregistrez un audio", "", "");
+  status("");
   for (const button of all("[data-mode]")) {
     button.classList.toggle("active", button.dataset.mode === "source");
     if (button.dataset.mode === "result") {
@@ -1182,6 +1189,7 @@ function resetPlayer() {
     }
   }
   busy(false);
+  renderHistoryActive();
   render();
 }
 
