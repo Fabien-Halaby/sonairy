@@ -1,5 +1,7 @@
 import os
+import re
 import tempfile
+from pathlib import Path
 
 os.environ["SONAIRY_DATA"] = tempfile.mkdtemp(prefix="sonairy-test-")
 
@@ -61,3 +63,10 @@ def test_demo():
     item = response.json()
     assert item["metrics"]["afterSnr"] > item["metrics"]["beforeSnr"] + 3
     assert client.get("/api/history").json()[0]["id"] == item["id"]
+
+
+# Vérifie que le JavaScript ne contient pas deux fonctions portant le même nom.
+def test_frontend():
+    path = Path(__file__).resolve().parents[2] / "frontend" / "app.js"
+    names = re.findall(r"^(?:async )?function ([A-Za-z]+)", path.read_text(), re.M)
+    assert len(names) == len(set(names))

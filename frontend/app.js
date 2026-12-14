@@ -176,7 +176,7 @@ function busy(value) {
 // - canvas : élément canvas à dimensionner.
 // Retour :
 // - Le contexte de dessin et les dimensions CSS du canvas.
-function prepare(canvas) {
+function screen(canvas) {
   const rect = canvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
   const width = Math.max(1, Math.round(rect.width));
@@ -193,7 +193,7 @@ function prepare(canvas) {
 // - values : pics normalisés de la forme d’onde.
 // - progress : progression de lecture comprise entre 0 et 1.
 function draw(values, progress = 0) {
-  const view = prepare(elements.wave);
+  const view = screen(elements.wave);
   const context = view.context;
   const data = values.length ? values : new Array(72).fill(0.04);
   const gap = 3;
@@ -216,7 +216,7 @@ function draw(values, progress = 0) {
 // Paramètre :
 // - values : échantillons temporels fournis par l’analyseur Web Audio.
 function live(values) {
-  const view = prepare(elements.wave);
+  const view = screen(elements.wave);
   const context = view.context;
   context.clearRect(0, 0, view.width, view.height);
   context.strokeStyle = "#d9ff4a";
@@ -253,7 +253,7 @@ function color(value) {
 // - canvas : canvas destiné au spectrogramme.
 // - matrix : matrice de valeurs comprises entre 0 et 1.
 function spectrogram(canvas, matrix) {
-  const view = prepare(canvas);
+  const view = screen(canvas);
   const context = view.context;
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
