@@ -1,20 +1,46 @@
 # Sonairy
 
-Sonairy est un projet complet de réduction de bruit audio pour l’analyse numérique. Le front-end est écrit en HTML, CSS et JavaScript natifs. Le backend utilise FastAPI et NumPy, sans bibliothèque de réduction de bruit, sans `librosa` et sans `scikit-learn`.
+Sonairy nettoie principalement le **souffle** et le **bruit de ventilateur** en gardant une voix aussi naturelle que possible.
 
-## Fonctionnalités
+Le projet est volontairement simple :
 
-- lecteur musical noir et blanc avec disque animé et égaliseur en temps réel ;
-- comparaison A/B entre l’audio original et l’audio nettoyé, sans perdre la position de lecture ;
-- import WAV ou MP3 par bouton ou glisser-déposer ;
-- enregistrement microphone avec minuteur et forme d’onde en direct ;
-- export du résultat en WAV PCM 16 bits ;
-- soustraction spectrale et filtre de Wiener ;
-- intensité, taille de trame et stratégie d’estimation du bruit réglables ;
-- formes d’onde, spectrogrammes et mesures avant/après ;
-- démonstration synthétique avec SNR mesuré avant et après traitement.
+- front-end en HTML, CSS et JavaScript natifs ;
+- backend FastAPI ;
+- traitement audio avec NumPy uniquement ;
+- historique local SQLite ;
+- aucune bibliothèque de réduction de bruit, aucun `librosa`, aucun `scikit-learn`.
 
-## Modèle mathématique
+## Utilisation
+
+1. Cliquer sur **Importer** ou **Enregistrer**.
+2. Écouter la source avec le bouton lecture.
+3. Choisir un modèle : **Hybride**, **Wiener** ou **Soustraction**.
+4. Cliquer sur **Nettoyer**. Le bouton reste désactivé tant qu’aucune source n’est chargée.
+5. Comparer **Original** et **Nettoyé** dans le même lecteur, sans perdre la position de lecture.
+6. Exporter le résultat en WAV si nécessaire.
+
+Les mesures et spectrogrammes sont rangés dans **Détails** pour garder l’interface principale minimaliste.
+
+## Historique
+
+Chaque audio nettoyé est ajouté automatiquement à l’historique à droite avec :
+
+- titre ;
+- durée ;
+- date et heure ;
+- modèle utilisé.
+
+Un clic recharge l’original et le nettoyé. Le bouton `×` supprime l’élément, ses informations SQLite et ses fichiers WAV.
+
+SQLite conserve les informations et les mesures. Les fichiers audio sont stockés dans `backend/data/audio/` pour éviter de rendre la base de données lourde.
+
+## Modèles
+
+- **Hybride** : recommandé pour un souffle ou un ventilateur fort, avec protection de la voix.
+- **Wiener** : plus doux, préserve davantage la voix.
+- **Soustraction** : plus agressive, vise un silence maximal.
+
+## Principe mathématique
 
 Le signal observé est modélisé par :
 
@@ -22,71 +48,51 @@ Le signal observé est modélisé par :
 x[n] = s[n] + b[n]
 ```
 
-où `s[n]` est le signal propre recherché et `b[n]` le bruit. La chaîne de traitement est :
+La chaîne de traitement est :
 
 1. découpage en trames avec recouvrement ;
 2. fenêtre de Hann codée depuis sa formule ;
 3. STFT avec la FFT de NumPy ;
-4. estimation du profil spectral du bruit ;
-5. calcul d’un gain par soustraction spectrale ou filtre de Wiener ;
-6. multiplication du spectre complexe par le gain, en conservant la phase originale ;
-7. reconstruction par ISTFT et overlap-add normalisé.
+4. estimation du profil du ventilateur depuis les trames les plus faibles ;
+5. estimation des zones de voix pour les protéger ;
+6. calcul du gain hybride, Wiener ou par soustraction spectrale ;
+7. seconde passe douce dans les silences pour retirer le souffle restant ;
+8. reconstruction par ISTFT et overlap-add normalisé ;
+9. correction prudente du niveau final.
 
-Pour la soustraction spectrale :
-
-```text
-|S| estimé = max(|X| - |B| estimé, plancher)
-```
-
-Pour le filtre de Wiener :
-
-```text
-G = max(|X|² - |B| estimé², 0) / |X|²
-```
-
-Le projet vise principalement les bruits relativement stationnaires, comme un souffle ou un ventilateur. Il ne prétend pas séparer parfaitement une voix d’une musique forte ou d’une autre voix.
-
-## Architecture
+## Structure
 
 ```text
 sonairy/
 ├── backend/
-│   ├── app/
-│   │   ├── api/          routes FastAPI et schémas de réponse
-│   │   ├── audio/        lecture et écriture WAV PCM
-│   │   ├── dsp/          STFT, bruit, méthodes et mesures
-│   │   ├── services/     orchestration du traitement et démonstration
-│   │   └── main.py       point d’entrée FastAPI
-│   ├── tests/            tests DSP et API
+│   ├── main.py              API FastAPI et historique SQLite
+│   ├── dsp.py               mathématiques et traitement audio
+│   ├── tests/
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 ├── frontend/
-│   ├── css/              design tokens, layout, lecteur et panneaux
-│   ├── js/               API, audio, lecteur, enregistreur et visualisations
-│   └── index.html
+│   ├── index.html
+│   ├── style.css
+│   └── app.js
 └── README.md
 ```
 
-Le module DSP ne dépend ni de FastAPI ni du navigateur. Il peut donc être testé et expliqué séparément pendant la soutenance.
-
 ## Convention de code
 
-- les commentaires sont professionnels et rédigés en français ;
-- chaque fonction est documentée avant sa définition ;
-- aucun commentaire n’est placé à l’intérieur des fonctions ;
-- les fonctions et variables sont en anglais ;
-- les noms sont courts, en un seul mot lorsque le sens reste clair.
+- commentaires professionnels en français ;
+- documentation placée avant chaque fonction ;
+- aucun commentaire à l’intérieur des fonctions ;
+- fonctions et variables en anglais ;
+- noms courts, en un seul mot lorsque le sens reste clair.
 
-## Installation et lancement
-
-Depuis le dossier du projet :
+## Lancement
 
 ```bash
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --reload
+uvicorn main:app --reload
 ```
 
 Ouvrir ensuite :
@@ -95,7 +101,7 @@ Ouvrir ensuite :
 http://127.0.0.1:8000
 ```
 
-FastAPI sert à la fois l’API et le front-end. La documentation interactive de l’API est disponible sur :
+Documentation interactive de l’API :
 
 ```text
 http://127.0.0.1:8000/docs
@@ -110,12 +116,13 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-Les tests vérifient la reconstruction STFT/ISTFT, l’amélioration du SNR avec les deux méthodes, le cycle WAV et les routes principales de l’API.
-
 ## API
 
 - `GET /api/health` : état du backend ;
-- `POST /api/process` : traite un fichier WAV envoyé en `multipart/form-data` ;
-- `POST /api/demo` : génère et traite le signal synthétique de démonstration.
-
-Les paramètres de traitement sont `method`, `strength`, `frame` et `profile`.
+- `POST /api/clean` : nettoie un WAV et l’ajoute à l’historique ;
+- `POST /api/demo` : génère, nettoie et enregistre la démonstration ;
+- `GET /api/history` : liste l’historique ;
+- `GET /api/history/{id}` : recharge un élément complet ;
+- `DELETE /api/history/{id}` : supprime un élément ;
+- `GET /api/audio/{id}/source` : fichier original ;
+- `GET /api/audio/{id}/result` : fichier nettoyé.

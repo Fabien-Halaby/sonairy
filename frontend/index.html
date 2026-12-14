@@ -3,198 +3,134 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Sonairy, réduction de bruit audio par STFT, soustraction spectrale et filtre de Wiener.">
-  <title>Sonairy · Réduction de bruit</title>
-  <link rel="stylesheet" href="css/tokens.css">
-  <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/player.css">
-  <link rel="stylesheet" href="css/panels.css">
+  <meta name="description" content="Sonairy nettoie le souffle et le bruit de ventilateur en gardant une voix naturelle.">
+  <title>Sonairy</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div class="shell">
-    <header class="top">
+    <header>
       <a class="brand" href="#" aria-label="Sonairy">
         <span class="mark">S</span>
-        <span>
-          <strong>Sonairy</strong>
-          <small>Analyse numérique · Audio</small>
-        </span>
+        <span><strong>Sonairy</strong><small>Souffle · Ventilateur · Voix naturelle</small></span>
       </a>
-      <div class="top-actions">
-        <span class="health"><i id="dot"></i><span id="health">Connexion…</span></span>
-        <button class="button ghost" id="demo" type="button">Écouter la démo</button>
-      </div>
+      <button class="demo" id="demo" type="button">Essayer la démo</button>
     </header>
 
-    <main class="grid">
-      <section class="player" id="player" aria-label="Lecteur audio">
-        <div class="player-head">
-          <span class="eyebrow light">Lecteur A/B</span>
-          <div class="segment dark" role="group" aria-label="Choisir la version audio">
-            <button class="active" type="button" data-mode="source">Original</button>
-            <button type="button" data-mode="result">Nettoyé</button>
-          </div>
-        </div>
-
-        <div class="stage">
-          <div class="disc-wrap" aria-hidden="true">
-            <div class="disc" id="disc">
-              <span class="label">SONAIRY</span>
-              <span class="hole"></span>
-            </div>
-          </div>
+    <main>
+      <section class="content">
+        <section class="player" id="player" aria-label="Lecteur audio">
           <div class="track">
-            <span class="eyebrow light" id="kind">Prêt à commencer</span>
-            <h1 id="title">Importez ou enregistrez un son</h1>
-            <p id="subtitle">Comparez l’original et le résultat sans quitter le lecteur.</p>
-            <div class="bars" id="bars" aria-hidden="true"></div>
-          </div>
-        </div>
-
-        <canvas class="wave" id="wave" width="960" height="132" aria-label="Forme d’onde, cliquez pour naviguer"></canvas>
-        <div class="times">
-          <span id="current">0:00</span>
-          <span id="duration">0:00</span>
-        </div>
-
-        <div class="controls">
-          <button class="icon" id="restart" type="button" aria-label="Revenir au début">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 6l-9 6 9 6V6z"/></svg>
-          </button>
-          <button class="play" id="play" type="button" aria-label="Lecture">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-          </button>
-          <label class="volume">
-            <span>Volume</span>
-            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9">
-          </label>
-        </div>
-
-        <p class="drop">Glissez un fichier audio ici, ou utilisez le panneau Source.</p>
-        <audio id="audio" preload="metadata"></audio>
-      </section>
-
-      <aside class="side">
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <span class="eyebrow">Source</span>
-              <h2>Importer ou enregistrer</h2>
+            <div class="cover" id="cover" aria-hidden="true"><span></span></div>
+            <div class="meta">
+              <span id="kind">Prêt</span>
+              <h1 id="title">Importez ou enregistrez un audio</h1>
+              <p id="subtitle">Le bouton Nettoyer s’activera dès qu’une source sera chargée.</p>
             </div>
-            <span class="step">01</span>
-          </div>
-          <div class="actions">
-            <button class="button primary" id="import" type="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14"/></svg>
-              Importer
-            </button>
-            <button class="button secondary" id="record" type="button">
-              <span class="record-dot"></span>
-              Enregistrer
-            </button>
-          </div>
-          <input id="file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
-          <div class="recording" id="recording" hidden>
-            <div class="recording-head">
-              <span><i></i> Enregistrement en direct</span>
-              <strong id="timer">0:00</strong>
+            <div class="compare" role="group" aria-label="Comparer les versions">
+              <button class="active" type="button" data-mode="source">Original</button>
+              <button type="button" data-mode="result" disabled>Nettoyé</button>
             </div>
-            <canvas id="live" width="640" height="96" aria-label="Niveau du microphone"></canvas>
-            <button class="button dark" id="stop" type="button">Arrêter et nettoyer</button>
           </div>
-          <p class="hint">WAV et MP3 sont acceptés. Le navigateur convertit la source en WAV mono avant le traitement Python.</p>
+
+          <canvas id="wave" width="960" height="144" aria-label="Signal audio, cliquez pour naviguer"></canvas>
+
+          <div class="transport">
+            <button class="play" id="play" type="button" aria-label="Écouter" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <span id="current">0:00</span>
+            <span class="line"></span>
+            <span id="duration">0:00</span>
+            <span class="state" id="state">En attente</span>
+          </div>
+          <audio id="audio" preload="metadata"></audio>
         </section>
 
-        <section class="panel">
-          <div class="panel-head">
-            <div>
-              <span class="eyebrow">Traitement</span>
-              <h2>Réglages du modèle</h2>
+        <section class="actions" aria-label="Actions audio">
+          <button class="button" id="import" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14"/></svg>
+            Importer
+          </button>
+          <button class="button" id="record" type="button">
+            <span class="dot"></span>
+            Enregistrer
+          </button>
+          <button class="button primary" id="clean" type="button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
+            Nettoyer
+          </button>
+
+          <div class="model">
+            <button class="button model-button" id="model" type="button" aria-haspopup="menu" aria-expanded="false">
+              <span><small>Modèle</small><strong id="model-name">Hybride</strong></span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+            </button>
+            <div class="menu" id="menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-method="hybrid">
+                <span><strong>Hybride</strong><small>Recommandé · souffle fort, voix naturelle</small></span>
+                <b>✓</b>
+              </button>
+              <button type="button" role="menuitem" data-method="wiener">
+                <span><strong>Wiener</strong><small>Plus doux · préserve davantage la voix</small></span>
+                <b></b>
+              </button>
+              <button type="button" role="menuitem" data-method="subtract">
+                <span><strong>Soustraction</strong><small>Plus agressive · silence maximal</small></span>
+                <b></b>
+              </button>
             </div>
-            <span class="step">02</span>
           </div>
 
-          <span class="field-label">Méthode</span>
-          <div class="segment" id="method" role="group" aria-label="Méthode de réduction">
-            <button type="button" data-method="subtract">Soustraction</button>
-            <button class="active" type="button" data-method="wiener">Wiener</button>
-          </div>
-
-          <label class="field">
-            <span>Intensité <strong id="value">85 %</strong></span>
-            <input id="strength" type="range" min="0" max="100" step="1" value="85">
-          </label>
-
-          <div class="fields">
-            <label class="field">
-              <span>Taille de trame</span>
-              <select id="frame">
-                <option value="512">512</option>
-                <option value="1024" selected>1024</option>
-                <option value="2048">2048</option>
-              </select>
-            </label>
-            <label class="field">
-              <span>Profil du bruit</span>
-              <select id="profile">
-                <option value="auto" selected>Automatique</option>
-                <option value="start">Début de l’audio</option>
-              </select>
-            </label>
-          </div>
-
-          <button class="button primary wide" id="process" type="button" disabled>Nettoyer l’audio</button>
-          <button class="button secondary wide" id="export" type="button" disabled>
+          <button class="button" id="export" type="button" disabled>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14"/></svg>
-            Exporter en WAV
+            Exporter
           </button>
-          <p class="status" id="status" role="status">En attente d’une source audio.</p>
+          <input id="file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
         </section>
 
-        <section class="panel metrics-panel">
-          <div class="panel-head">
-            <div>
-              <span class="eyebrow">Mesures</span>
-              <h2>Résultat</h2>
-            </div>
-            <span class="step">03</span>
-          </div>
+        <p class="status" id="status" role="status">Importez un fichier ou enregistrez votre voix avec le ventilateur en fond.</p>
+
+        <details class="details" id="details">
+          <summary>Détails <span>Mesures et spectrogrammes</span></summary>
           <div class="metrics">
             <div><span>Durée</span><strong data-metric="duration">—</strong></div>
             <div><span>Échantillonnage</span><strong data-metric="rate">—</strong></div>
             <div><span>RMS avant → après</span><strong data-metric="rms">—</strong></div>
             <div><span id="score-label">Variation du niveau</span><strong data-metric="score">—</strong></div>
           </div>
-        </section>
-      </aside>
-
-      <section class="panel analysis">
-        <div class="panel-head">
-          <div>
-            <span class="eyebrow">Temps · Fréquence</span>
-            <h2>Spectrogrammes</h2>
+          <div class="spectra">
+            <figure>
+              <canvas id="source-spectrum" width="640" height="288"></canvas>
+              <figcaption>Original</figcaption>
+            </figure>
+            <figure>
+              <canvas id="result-spectrum" width="640" height="288"></canvas>
+              <figcaption>Nettoyé</figcaption>
+            </figure>
           </div>
-          <p>Les zones claires indiquent davantage d’énergie. Le vert citron marque les composantes les plus fortes.</p>
-        </div>
-        <div class="spectra">
-          <figure>
-            <canvas id="source-spectrum" width="640" height="288"></canvas>
-            <figcaption>Original</figcaption>
-          </figure>
-          <figure>
-            <canvas id="result-spectrum" width="640" height="288"></canvas>
-            <figcaption>Nettoyé</figcaption>
-          </figure>
-        </div>
+        </details>
       </section>
+
+      <aside class="history" aria-label="Historique des audios nettoyés">
+        <div class="history-head">
+          <div>
+            <span>SQLite local</span>
+            <h2>Historique</h2>
+          </div>
+          <strong id="count">0</strong>
+        </div>
+        <div class="list" id="list"></div>
+        <p class="empty" id="empty">Les audios nettoyés apparaîtront ici avec leur titre, leur durée et leur date.</p>
+      </aside>
     </main>
 
     <footer>
       <span>x[n] = s[n] + b[n]</span>
-      <span>STFT · estimation du bruit · gain spectral · overlap-add</span>
+      <span>STFT · profil du ventilateur · gain protégé · overlap-add</span>
     </footer>
   </div>
   <div class="toast" id="toast" role="alert"></div>
-  <script type="module" src="js/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

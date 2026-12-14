@@ -1,0 +1,995 @@
+// Récupère le premier élément correspondant à un sélecteur CSS.
+// Paramètre :
+// - selector : sélecteur CSS de l’élément recherché.
+// Retour :
+// - L’élément DOM correspondant.
+function one(selector) {
+  return document.querySelector(selector);
+}
+
+// Récupère tous les éléments correspondant à un sélecteur CSS.
+// Paramètre :
+// - selector : sélecteur CSS des éléments recherchés.
+// Retour :
+// - La liste des éléments DOM correspondants.
+function all(selector) {
+  return document.querySelectorAll(selector);
+}
+
+const elements = {
+  player: one("#player"),
+  audio: one("#audio"),
+  play: one("#play"),
+  wave: one("#wave"),
+  current: one("#current"),
+  duration: one("#duration"),
+  state: one("#state"),
+  kind: one("#kind"),
+  title: one("#title"),
+  subtitle: one("#subtitle"),
+  demo: one("#demo"),
+  import: one("#import"),
+  record: one("#record"),
+  clean: one("#clean"),
+  export: one("#export"),
+  file: one("#file"),
+  model: one("#model"),
+  modelName: one("#model-name"),
+  menu: one("#menu"),
+  status: one("#status"),
+  list: one("#list"),
+  empty: one("#empty"),
+  count: one("#count"),
+  toast: one("#toast"),
+  sourceSpectrum: one("#source-spectrum"),
+  resultSpectrum: one("#result-spectrum"),
+  scoreLabel: one("#score-label"),
+};
+
+const labels = {
+  hybrid: "Hybride",
+  wiener: "Wiener",
+  subtract: "Soustraction",
+};
+
+const state = {
+  method: "hybrid",
+  mode: "source",
+  title: "Audio",
+  source: null,
+  sourceUrl: null,
+  resultUrl: null,
+  objectUrl: null,
+  sourcePeaks: [],
+  resultPeaks: [],
+  item: null,
+  data: null,
+  busy: false,
+  pending: null,
+  frame: null,
+  toastTimer: null,
+  stream: null,
+  media: null,
+  chunks: [],
+  context: null,
+  analyser: null,
+  started: 0,
+  timer: null,
+};
+
+// Formate une durée en secondes sous la forme minutes et secondes.
+// Paramètre :
+// - seconds : durée à afficher.
+// Retour :
+// - Une chaîne lisible, par exemple 1:05.
+function format(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return "0:00";
+  }
+  const total = Math.floor(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+// Formate la date d’un élément d’historique pour l’affichage.
+// Paramètre :
+// - value : date ISO renvoyée par le backend.
+// Retour :
+// - Une date courte en français avec l’heure.
+function date(value) {
+  return new Intl.DateTimeFormat("fr-FR", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+// Affiche un message simple sous les boutons d’action.
+// Paramètre :
+// - text : message destiné à l’utilisateur.
+function status(text) {
+  elements.status.textContent = text;
+}
+
+// Masque la notification temporaire.
+function hide() {
+  elements.toast.classList.remove("show");
+}
+
+// Affiche une notification temporaire sans bloquer le lecteur.
+// Paramètre :
+// - text : message destiné à l’utilisateur.
+function toast(text) {
+  elements.toast.textContent = text;
+  elements.toast.classList.add("show");
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(hide, 4200);
+}
+
+// Affiche une erreur dans le statut et dans une notification.
+// Paramètre :
+// - error : erreur produite par le navigateur ou par l’API.
+function fail(error) {
+  const text = error && error.message ? error.message : "Une erreur inattendue est survenue.";
+  status(text);
+  toast(text);
+}
+
+// Envoie une requête à l’API et transforme les erreurs en messages lisibles.
+// Paramètres :
+// - url : adresse de la route API.
+// - options : options de la requête fetch.
+// Retour :
+// - Les données JSON renvoyées par le backend.
+async function request(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(empty);
+  if (!response.ok) {
+    throw new Error(data.detail || "La requête a échoué.");
+  }
+  return data;
+}
+
+// Fournit un objet vide lorsqu’une réponse ne contient pas de JSON valide.
+// Retour :
+// - Un objet vide pour construire un message d’erreur générique.
+function empty() {
+  return {};
+}
+
+// Active ou désactive les actions selon l’état du parcours utilisateur.
+// Paramètre :
+// - value : vrai pendant un traitement ou un chargement.
+function busy(value) {
+  state.busy = value;
+  elements.demo.disabled = value;
+  elements.import.disabled = value;
+  elements.record.disabled = value;
+  elements.clean.disabled = value || !state.source;
+  elements.export.disabled = value || !state.resultUrl;
+  elements.play.disabled = value || !(state.sourceUrl || state.resultUrl);
+  elements.clean.textContent = value ? "Nettoyage…" : "Nettoyer";
+}
+
+// Prépare un canvas à la résolution réelle de l’écran.
+// Paramètre :
+// - canvas : élément canvas à dimensionner.
+// Retour :
+// - Le contexte de dessin et les dimensions CSS du canvas.
+function prepare(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.round(rect.width));
+  const height = Math.max(1, Math.round(rect.height));
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const context = canvas.getContext("2d");
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return { context, width, height };
+}
+
+// Dessine le signal du lecteur et colore la partie déjà écoutée.
+// Paramètres :
+// - values : pics normalisés de la forme d’onde.
+// - progress : progression de lecture comprise entre 0 et 1.
+function draw(values, progress = 0) {
+  const view = prepare(elements.wave);
+  const context = view.context;
+  const data = values.length ? values : new Array(72).fill(0.04);
+  const gap = 3;
+  const width = Math.max(2, view.width / data.length - gap);
+  const middle = view.height / 2;
+  context.clearRect(0, 0, view.width, view.height);
+  context.fillStyle = "rgba(255,255,255,0.16)";
+  context.fillRect(0, middle, view.width, 1);
+  for (let index = 0; index < data.length; index += 1) {
+    const pulse = !elements.audio.paused && Math.abs(index / data.length - progress) < 0.012 ? 1.18 : 1;
+    const height = Math.max(4, data[index] * (view.height - 16) * pulse);
+    context.fillStyle = index / data.length <= progress ? "#d9ff4a" : "rgba(255,255,255,0.34)";
+    context.beginPath();
+    context.roundRect(index * (width + gap), middle - height / 2, width, height, width / 2);
+    context.fill();
+  }
+}
+
+// Dessine le niveau du microphone en direct dans le lecteur.
+// Paramètre :
+// - values : échantillons temporels fournis par l’analyseur Web Audio.
+function live(values) {
+  const view = prepare(elements.wave);
+  const context = view.context;
+  context.clearRect(0, 0, view.width, view.height);
+  context.strokeStyle = "#d9ff4a";
+  context.lineWidth = 2;
+  context.beginPath();
+  for (let index = 0; index < values.length; index += 1) {
+    const x = index / Math.max(1, values.length - 1) * view.width;
+    const y = view.height / 2 + values[index] * view.height * 0.42;
+    if (index === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  context.stroke();
+}
+
+// Convertit une intensité spectrale en couleur adaptée au spectrogramme noir.
+// Paramètre :
+// - value : intensité comprise entre 0 et 1.
+// Retour :
+// - Une couleur CSS monochrome rehaussée d’accent pour les fortes énergies.
+function color(value) {
+  if (value > 0.82) {
+    const mix = (value - 0.82) / 0.18;
+    return `rgb(${Math.round(245 - 28 * mix)},${Math.round(242 + 13 * mix)},${Math.round(232 - 158 * mix)})`;
+  }
+  const level = Math.round(18 + value * 218);
+  return `rgb(${level},${Math.round(level * 0.97)},${Math.round(level * 0.9)})`;
+}
+
+// Dessine un spectrogramme normalisé dans la zone Détails.
+// Paramètres :
+// - canvas : canvas destiné au spectrogramme.
+// - matrix : matrice de valeurs comprises entre 0 et 1.
+function spectrogram(canvas, matrix) {
+  const view = prepare(canvas);
+  const context = view.context;
+  context.fillStyle = "#11100e";
+  context.fillRect(0, 0, view.width, view.height);
+  if (!matrix || !matrix.length || !matrix[0].length) {
+    context.strokeStyle = "rgba(255,255,255,0.12)";
+    for (let index = 1; index < 6; index += 1) {
+      const y = view.height * index / 6;
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(view.width, y);
+      context.stroke();
+    }
+    return;
+  }
+  const width = view.width / matrix[0].length;
+  const height = view.height / matrix.length;
+  for (let row = 0; row < matrix.length; row += 1) {
+    for (let col = 0; col < matrix[0].length; col += 1) {
+      context.fillStyle = color(matrix[row][col]);
+      context.fillRect(col * width, row * height, Math.ceil(width), Math.ceil(height));
+    }
+  }
+}
+
+// Réinitialise les mesures et les spectrogrammes de la zone Détails.
+function resetDetails() {
+  state.data = null;
+  for (const node of all("[data-metric]")) {
+    node.textContent = "—";
+  }
+  elements.scoreLabel.textContent = "Variation du niveau";
+  spectrogram(elements.sourceSpectrum, []);
+  spectrogram(elements.resultSpectrum, []);
+}
+
+// Affiche les mesures et les spectrogrammes d’un résultat nettoyé.
+// Paramètre :
+// - data : élément complet renvoyé par le backend.
+function details(data) {
+  state.data = data;
+  const values = data.metrics;
+  one('[data-metric="duration"]').textContent = `${values.duration.toFixed(2)} s`;
+  one('[data-metric="rate"]').textContent = `${(values.rate / 1000).toFixed(1)} kHz`;
+  one('[data-metric="rms"]').textContent = `${values.before.toFixed(3)} → ${values.after.toFixed(3)}`;
+  if (values.afterSnr !== null && values.afterSnr !== undefined) {
+    elements.scoreLabel.textContent = "SNR avant → après";
+    one('[data-metric="score"]').textContent = `${values.beforeSnr.toFixed(2)} → ${values.afterSnr.toFixed(2)} dB`;
+  } else {
+    elements.scoreLabel.textContent = "Variation du niveau";
+    one('[data-metric="score"]').textContent = `${values.change.toFixed(2)} dB`;
+  }
+  spectrogram(elements.sourceSpectrum, data.spectrogram.source);
+  spectrogram(elements.resultSpectrum, data.spectrogram.result);
+}
+
+// Met à jour le titre, le sous-titre et l’état affiché dans le lecteur.
+// Paramètres :
+// - title : titre de l’audio.
+// - kind : version ou état actuellement affiché.
+// - subtitle : texte d’accompagnement.
+function heading(title, kind, subtitle) {
+  elements.title.textContent = title;
+  elements.kind.textContent = kind;
+  elements.subtitle.textContent = subtitle;
+}
+
+// Rafraîchit l’icône, les temps, le signal et l’état visuel du lecteur.
+function render() {
+  const playing = !elements.audio.paused && !elements.audio.ended;
+  const duration = Number.isFinite(elements.audio.duration) ? elements.audio.duration : 0;
+  const progress = duration > 0 ? elements.audio.currentTime / duration : 0;
+  elements.player.classList.toggle("playing", playing);
+  elements.play.innerHTML = playing
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  elements.play.setAttribute("aria-label", playing ? "Pause" : "Écouter");
+  elements.current.textContent = format(elements.audio.currentTime);
+  elements.duration.textContent = format(duration);
+  if (!state.media) {
+    draw(state.mode === "result" ? state.resultPeaks : state.sourcePeaks, progress);
+  }
+}
+
+// Met à jour le lecteur pendant la lecture ou l’enregistrement.
+function tick() {
+  if (state.media && state.analyser) {
+    const values = new Float32Array(state.analyser.fftSize);
+    state.analyser.getFloatTimeDomainData(values);
+    live(values);
+    elements.current.textContent = format((Date.now() - state.started) / 1000);
+    state.frame = requestAnimationFrame(tick);
+    return;
+  }
+  render();
+  if (!elements.audio.paused) {
+    state.frame = requestAnimationFrame(tick);
+  }
+}
+
+// Restaure la position de lecture après un changement de version ou de source.
+async function metadata() {
+  if (state.pending) {
+    const duration = Number.isFinite(elements.audio.duration) ? elements.audio.duration : state.pending.time;
+    elements.audio.currentTime = Math.min(state.pending.time, Math.max(0, duration - 0.05));
+    if (state.pending.playing) {
+      await elements.audio.play();
+      state.frame = requestAnimationFrame(tick);
+    }
+    state.pending = null;
+  }
+  render();
+}
+
+// Remet le lecteur au début lorsque la lecture se termine.
+function ended() {
+  cancelAnimationFrame(state.frame);
+  elements.audio.currentTime = 0;
+  elements.state.textContent = "Terminé";
+  render();
+}
+
+// Démarre ou met en pause l’écoute de la version sélectionnée.
+async function play() {
+  if (!elements.audio.src) {
+    return;
+  }
+  if (elements.audio.paused) {
+    await elements.audio.play();
+    elements.state.textContent = state.mode === "result" ? "Nettoyé" : "Original";
+    state.frame = requestAnimationFrame(tick);
+  } else {
+    elements.audio.pause();
+    cancelAnimationFrame(state.frame);
+    elements.state.textContent = "Pause";
+  }
+  render();
+}
+
+// Déplace la lecture à l’endroit cliqué sur le signal.
+// Paramètre :
+// - event : événement de clic sur le canvas.
+function seek(event) {
+  if (!Number.isFinite(elements.audio.duration) || elements.audio.duration <= 0) {
+    return;
+  }
+  const rect = elements.wave.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  elements.audio.currentTime = ratio * elements.audio.duration;
+  render();
+}
+
+// Bascule entre l’original et le nettoyé sans perdre la position de lecture.
+// Paramètre :
+// - mode : version demandée, source ou résultat.
+function switchMode(mode) {
+  if (mode === "result" && !state.resultUrl) {
+    toast("Nettoyez d’abord l’audio pour écouter le résultat.");
+    return;
+  }
+  if (!state.sourceUrl) {
+    return;
+  }
+  state.mode = mode;
+  for (const button of all("[data-mode]")) {
+    button.classList.toggle("active", button.dataset.mode === mode);
+    if (button.dataset.mode === "result") {
+      button.disabled = !state.resultUrl;
+    }
+  }
+  state.pending = {
+    time: elements.audio.currentTime || 0,
+    playing: !elements.audio.paused,
+  };
+  elements.audio.src = mode === "result" ? state.resultUrl : state.sourceUrl;
+  elements.audio.load();
+  elements.kind.textContent = mode === "result" ? "Audio nettoyé" : "Audio original";
+  elements.state.textContent = mode === "result" ? "Nettoyé" : "Original";
+  render();
+}
+
+// Réagit au clic sur un bouton de comparaison Original ou Nettoyé.
+// Paramètre :
+// - event : événement produit par le bouton.
+function picked(event) {
+  switchMode(event.currentTarget.dataset.mode);
+}
+
+// Décode un fichier audio importé ou enregistré en tampon PCM.
+// Paramètre :
+// - blob : fichier audio fourni par l’utilisateur ou le microphone.
+// Retour :
+// - Un AudioBuffer contenant les échantillons décodés.
+async function decode(blob) {
+  const context = new AudioContext();
+  try {
+    return await context.decodeAudioData(await blob.arrayBuffer());
+  } finally {
+    await context.close();
+  }
+}
+
+// Écrit une chaîne ASCII dans l’en-tête d’un fichier WAV.
+// Paramètres :
+// - view : vue binaire du fichier en construction.
+// - offset : position d’écriture.
+// - text : chaîne ASCII à écrire.
+function write(view, offset, text) {
+  for (let index = 0; index < text.length; index += 1) {
+    view.setUint8(offset + index, text.charCodeAt(index));
+  }
+}
+
+// Convertit un AudioBuffer en fichier WAV PCM 16 bits mono.
+// Paramètre :
+// - buffer : échantillons audio décodés.
+// Retour :
+// - Un Blob WAV prêt pour le backend.
+function encode(buffer) {
+  const bytes = 44 + buffer.length * 2;
+  const data = new ArrayBuffer(bytes);
+  const view = new DataView(data);
+  write(view, 0, "RIFF");
+  view.setUint32(4, bytes - 8, true);
+  write(view, 8, "WAVE");
+  write(view, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(view, 36, "data");
+  view.setUint32(40, buffer.length * 2, true);
+  const channels = [];
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    channels.push(buffer.getChannelData(channel));
+  }
+  for (let index = 0; index < buffer.length; index += 1) {
+    let value = 0;
+    for (const channel of channels) {
+      value += channel[index] / channels.length;
+    }
+    view.setInt16(44 + index * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+  }
+  return new Blob([data], { type: "audio/wav" });
+}
+
+// Réduit un AudioBuffer à une suite de pics pour le signal du lecteur.
+// Paramètre :
+// - buffer : échantillons audio décodés.
+// Retour :
+// - Un tableau de valeurs comprises entre 0 et 1.
+function peaks(buffer) {
+  const count = Math.min(240, buffer.length);
+  const values = [];
+  const channels = [];
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    channels.push(buffer.getChannelData(channel));
+  }
+  for (let point = 0; point < count; point += 1) {
+    const start = Math.floor(point * buffer.length / count);
+    const end = Math.max(start + 1, Math.floor((point + 1) * buffer.length / count));
+    let peak = 0;
+    for (let index = start; index < end; index += 1) {
+      for (const channel of channels) {
+        peak = Math.max(peak, Math.abs(channel[index]));
+      }
+    }
+    values.push(Math.min(1, peak));
+  }
+  return values;
+}
+
+// Charge une nouvelle source dans le lecteur et active le bouton Nettoyer.
+// Paramètres :
+// - blob : fichier WAV mono prêt pour le backend.
+// - title : titre affiché dans le lecteur et l’historique.
+// - values : pics de la forme d’onde.
+function load(blob, title, values) {
+  if (state.objectUrl) {
+    URL.revokeObjectURL(state.objectUrl);
+  }
+  elements.audio.pause();
+  state.source = blob;
+  state.objectUrl = URL.createObjectURL(blob);
+  state.sourceUrl = state.objectUrl;
+  state.resultUrl = null;
+  state.sourcePeaks = values || [];
+  state.resultPeaks = [];
+  state.title = title;
+  state.item = null;
+  resetDetails();
+  heading(title, "Audio original", "Écoutez la source ou lancez le nettoyage avec le modèle choisi.");
+  elements.state.textContent = "Prêt";
+  switchMode("source");
+  busy(false);
+  status("Source chargée. Le bouton Nettoyer est maintenant actif.");
+  renderHistoryActive();
+}
+
+// Décode une source, la convertit en WAV mono puis la charge dans le lecteur.
+// Paramètres :
+// - blob : fichier importé ou enregistrement microphone.
+// - title : titre affiché dans le lecteur.
+async function prepare(blob, title) {
+  busy(true);
+  status("Préparation de la source audio…");
+  try {
+    const buffer = await decode(blob);
+    load(encode(buffer), title, peaks(buffer));
+  } catch (error) {
+    if (blob.type === "audio/wav" || title.toLowerCase().endsWith(".wav")) {
+      load(blob, title, []);
+    } else {
+      fail(error);
+    }
+  } finally {
+    busy(false);
+  }
+}
+
+// Ouvre le sélecteur de fichier audio.
+function pick() {
+  elements.file.click();
+}
+
+// Charge le fichier choisi dans le sélecteur d’import.
+// Paramètre :
+// - event : événement produit par le champ de fichier.
+async function imported(event) {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (file) {
+    await prepare(file, file.name);
+  }
+}
+
+// Signale visuellement la zone de dépôt pendant un glisser-déposer.
+// Paramètre :
+// - event : événement de glisser-déposer.
+function drag(event) {
+  event.preventDefault();
+  elements.player.classList.add("dragging");
+}
+
+// Retire le signal visuel de la zone de dépôt.
+function leave() {
+  elements.player.classList.remove("dragging");
+}
+
+// Charge le fichier audio déposé sur le lecteur.
+// Paramètre :
+// - event : événement de dépôt.
+async function dropped(event) {
+  event.preventDefault();
+  leave();
+  const file = event.dataTransfer.files[0];
+  if (file) {
+    await prepare(file, file.name);
+  }
+}
+
+// Affiche un résultat nettoyé dans le lecteur et active la comparaison.
+// Paramètre :
+// - data : élément complet renvoyé par le backend.
+function show(data) {
+  state.item = data.id;
+  state.title = data.title;
+  state.sourceUrl = data.sourceUrl;
+  state.resultUrl = data.resultUrl;
+  state.sourcePeaks = data.waveform.source;
+  state.resultPeaks = data.waveform.result;
+  selectMethod(data.method);
+  details(data);
+  heading(data.title, "Audio nettoyé", "Comparez avec l’original à la même position de lecture.");
+  switchMode("result");
+  busy(false);
+  renderHistoryActive();
+}
+
+// Envoie la source actuelle au backend avec le modèle sélectionné.
+async function clean() {
+  if (!state.source) {
+    toast("Importez ou enregistrez d’abord un audio.");
+    return;
+  }
+  busy(true);
+  status(`Nettoyage avec le modèle ${labels[state.method]}…`);
+  try {
+    const form = new FormData();
+    form.append("file", state.source, "source.wav");
+    form.append("title", state.title);
+    form.append("method", state.method);
+    const data = await request("/api/clean", { method: "POST", body: form });
+    const source = state.source;
+    show(data);
+    state.source = source;
+    await history();
+    status("Nettoyage terminé et ajouté à l’historique.");
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy(false);
+  }
+}
+
+// Lance la démonstration souffle et ventilateur avec le modèle sélectionné.
+async function demo() {
+  busy(true);
+  status("Génération et nettoyage de la démonstration…");
+  try {
+    const form = new FormData();
+    form.append("method", state.method);
+    const data = await request("/api/demo", { method: "POST", body: form });
+    const response = await fetch(data.sourceUrl);
+    state.source = await response.blob();
+    show(data);
+    await history();
+    status("Démo terminée. Comparez l’original et le nettoyé.");
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy(false);
+  }
+}
+
+// Télécharge la version nettoyée actuellement affichée.
+function exported() {
+  if (!state.resultUrl) {
+    toast("Nettoyez d’abord un audio avant de l’exporter.");
+    return;
+  }
+  const base = state.title.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-") || "audio";
+  const link = document.createElement("a");
+  link.href = state.resultUrl;
+  link.download = `${base}-nettoye.wav`;
+  link.click();
+  status("Le fichier WAV nettoyé a été exporté.");
+}
+
+// Met en évidence l’élément d’historique actuellement chargé.
+function renderHistoryActive() {
+  for (const node of all(".item")) {
+    node.classList.toggle("active", Number(node.dataset.id) === state.item);
+  }
+}
+
+// Crée la carte visuelle d’un élément d’historique.
+// Paramètre :
+// - data : informations principales de l’audio nettoyé.
+// Retour :
+// - L’élément DOM de la carte.
+function card(data) {
+  const node = document.createElement("article");
+  node.className = "item";
+  node.dataset.id = data.id;
+  const open = document.createElement("button");
+  open.className = "open";
+  open.type = "button";
+  open.dataset.id = data.id;
+  const title = document.createElement("strong");
+  title.textContent = data.title;
+  const meta = document.createElement("span");
+  meta.textContent = `${format(data.duration)} · ${date(data.created)}`;
+  const method = document.createElement("small");
+  method.textContent = labels[data.method] || data.method;
+  open.append(title, meta, method);
+  open.addEventListener("click", openItem);
+  const remove = document.createElement("button");
+  remove.className = "delete";
+  remove.type = "button";
+  remove.dataset.id = data.id;
+  remove.setAttribute("aria-label", `Supprimer ${data.title}`);
+  remove.textContent = "×";
+  remove.addEventListener("click", removeItem);
+  node.append(open, remove);
+  return node;
+}
+
+// Recharge la liste des audios nettoyés depuis SQLite.
+async function history() {
+  const items = await request("/api/history");
+  elements.list.replaceChildren();
+  for (const data of items) {
+    elements.list.append(card(data));
+  }
+  elements.count.textContent = items.length;
+  elements.empty.hidden = items.length > 0;
+  renderHistoryActive();
+}
+
+// Recharge un audio de l’historique avec son original et sa version nettoyée.
+// Paramètre :
+// - event : événement produit par la carte d’historique.
+async function openItem(event) {
+  const id = event.currentTarget.dataset.id;
+  busy(true);
+  status("Chargement depuis l’historique…");
+  try {
+    const data = await request(`/api/history/${id}`);
+    const response = await fetch(data.sourceUrl);
+    state.source = await response.blob();
+    show(data);
+    status("Audio rechargé. Vous pouvez comparer, réécouter ou nettoyer à nouveau.");
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy(false);
+  }
+}
+
+// Réinitialise le lecteur après la suppression de l’audio actuellement chargé.
+function resetPlayer() {
+  elements.audio.pause();
+  elements.audio.removeAttribute("src");
+  elements.audio.load();
+  state.source = null;
+  state.sourceUrl = null;
+  state.resultUrl = null;
+  state.sourcePeaks = [];
+  state.resultPeaks = [];
+  state.item = null;
+  state.mode = "source";
+  resetDetails();
+  heading("Importez ou enregistrez un audio", "Prêt", "Le bouton Nettoyer s’activera dès qu’une source sera chargée.");
+  elements.state.textContent = "En attente";
+  for (const button of all("[data-mode]")) {
+    button.classList.toggle("active", button.dataset.mode === "source");
+    if (button.dataset.mode === "result") {
+      button.disabled = true;
+    }
+  }
+  busy(false);
+  render();
+}
+
+// Supprime un élément de l’historique après confirmation de l’utilisateur.
+// Paramètre :
+// - event : événement produit par le bouton de suppression.
+async function removeItem(event) {
+  const id = Number(event.currentTarget.dataset.id);
+  if (!window.confirm("Supprimer cet audio de l’historique ?")) {
+    return;
+  }
+  try {
+    await request(`/api/history/${id}`, { method: "DELETE" });
+    if (state.item === id) {
+      resetPlayer();
+    }
+    await history();
+    status("Audio supprimé de l’historique.");
+  } catch (error) {
+    fail(error);
+  }
+}
+
+// Ouvre ou ferme le menu de sélection du modèle.
+function toggleMenu() {
+  const open = elements.menu.hidden;
+  elements.menu.hidden = !open;
+  elements.model.setAttribute("aria-expanded", String(open));
+}
+
+// Ferme le menu du modèle lorsqu’un clic a lieu à l’extérieur.
+// Paramètre :
+// - event : événement de clic dans le document.
+function closeMenu(event) {
+  if (!event.target.closest(".model")) {
+    elements.menu.hidden = true;
+    elements.model.setAttribute("aria-expanded", "false");
+  }
+}
+
+// Applique le modèle choisi et met à jour son affichage.
+// Paramètre :
+// - method : identifiant du modèle sélectionné.
+function selectMethod(method) {
+  state.method = method;
+  elements.modelName.textContent = labels[method];
+  for (const button of all("[data-method]")) {
+    button.querySelector("b").textContent = button.dataset.method === method ? "✓" : "";
+  }
+}
+
+// Réagit au choix d’un modèle dans le menu.
+// Paramètre :
+// - event : événement produit par l’option choisie.
+function select(event) {
+  selectMethod(event.currentTarget.dataset.method);
+  elements.menu.hidden = true;
+  elements.model.setAttribute("aria-expanded", "false");
+  status(`Modèle ${labels[state.method]} sélectionné.`);
+}
+
+// Choisit le premier format d’enregistrement pris en charge par le navigateur.
+// Retour :
+// - Le type MIME choisi, ou une chaîne vide.
+function recordType() {
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+  for (const type of types) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(type)) {
+      return type;
+    }
+  }
+  return "";
+}
+
+// Conserve chaque morceau produit pendant l’enregistrement microphone.
+// Paramètre :
+// - event : événement contenant le morceau audio capturé.
+function recordData(event) {
+  if (event.data.size > 0) {
+    state.chunks.push(event.data);
+  }
+}
+
+// Assemble l’enregistrement terminé puis le prépare pour le nettoyage.
+// Paramètre :
+// - blob : fichier audio produit par le microphone.
+async function recorded(blob) {
+  elements.record.classList.remove("recording");
+  elements.record.innerHTML = '<span class="dot"></span> Enregistrer';
+  elements.state.textContent = "Prêt";
+  await prepare(blob, "Enregistrement microphone");
+}
+
+// Libère le microphone et assemble le fichier lorsque l’enregistrement s’arrête.
+function recordStop() {
+  const blob = new Blob(state.chunks, { type: state.media.mimeType || "audio/webm" });
+  cancelAnimationFrame(state.frame);
+  for (const track of state.stream.getTracks()) {
+    track.stop();
+  }
+  state.context.close();
+  state.stream = null;
+  state.media = null;
+  state.context = null;
+  state.analyser = null;
+  recorded(blob);
+}
+
+// Démarre ou arrête l’enregistrement microphone en temps réel.
+async function record() {
+  if (state.media) {
+    state.media.stop();
+    status("Finalisation de l’enregistrement…");
+    return;
+  }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    fail(new Error("L’enregistrement microphone n’est pas pris en charge par ce navigateur."));
+    return;
+  }
+  try {
+    elements.audio.pause();
+    state.stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+    const type = recordType();
+    state.media = new MediaRecorder(state.stream, type ? { mimeType: type } : undefined);
+    state.chunks = [];
+    state.media.addEventListener("dataavailable", recordData);
+    state.media.addEventListener("stop", recordStop);
+    state.context = new AudioContext();
+    const source = state.context.createMediaStreamSource(state.stream);
+    state.analyser = state.context.createAnalyser();
+    state.analyser.fftSize = 2048;
+    source.connect(state.analyser);
+    state.started = Date.now();
+    heading("Enregistrement en direct", "Microphone", "Parlez normalement avec le souffle ou le ventilateur en fond.");
+    elements.state.textContent = "Enregistrement";
+    elements.record.classList.add("recording");
+    elements.record.innerHTML = '<span class="dot"></span> Arrêter';
+    status("Enregistrement en cours. Cliquez sur Arrêter lorsque vous avez terminé.");
+    state.media.start(250);
+    state.frame = requestAnimationFrame(tick);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+// Redessine les visualisations lorsque la fenêtre change de taille.
+function resize() {
+  render();
+  if (state.data) {
+    spectrogram(elements.sourceSpectrum, state.data.spectrogram.source);
+    spectrogram(elements.resultSpectrum, state.data.spectrogram.result);
+  } else {
+    spectrogram(elements.sourceSpectrum, []);
+    spectrogram(elements.resultSpectrum, []);
+  }
+}
+
+// Relie les contrôles de l’interface à leurs actions.
+function bind() {
+  elements.import.addEventListener("click", pick);
+  elements.file.addEventListener("change", imported);
+  elements.record.addEventListener("click", record);
+  elements.clean.addEventListener("click", clean);
+  elements.demo.addEventListener("click", demo);
+  elements.export.addEventListener("click", exported);
+  elements.play.addEventListener("click", play);
+  elements.wave.addEventListener("click", seek);
+  elements.model.addEventListener("click", toggleMenu);
+  elements.audio.addEventListener("loadedmetadata", metadata);
+  elements.audio.addEventListener("ended", ended);
+  elements.audio.addEventListener("pause", render);
+  elements.audio.addEventListener("play", render);
+  elements.player.addEventListener("dragover", drag);
+  elements.player.addEventListener("dragleave", leave);
+  elements.player.addEventListener("drop", dropped);
+  document.addEventListener("click", closeMenu);
+  window.addEventListener("resize", resize);
+  for (const button of all("[data-mode]")) {
+    button.addEventListener("click", picked);
+  }
+  for (const button of all("[data-method]")) {
+    button.addEventListener("click", select);
+  }
+}
+
+// Initialise l’interface, vérifie le backend et charge l’historique SQLite.
+async function init() {
+  bind();
+  resetDetails();
+  render();
+  try {
+    await request("/api/health");
+    await history();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+init();
