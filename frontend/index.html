@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Sonairy, réduction de bruit audio par STFT, soustraction spectrale et filtre de Wiener.">
+  <title>Sonairy · Réduction de bruit</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/player.css">
+  <link rel="stylesheet" href="css/panels.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <a class="brand" href="#" aria-label="Sonairy">
+        <span class="mark">S</span>
+        <span>
+          <strong>Sonairy</strong>
+          <small>Analyse numérique · Audio</small>
+        </span>
+      </a>
+      <div class="top-actions">
+        <span class="health"><i id="dot"></i><span id="health">Connexion…</span></span>
+        <button class="button ghost" id="demo" type="button">Écouter la démo</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="player" id="player" aria-label="Lecteur audio">
+        <div class="player-head">
+          <span class="eyebrow light">Lecteur A/B</span>
+          <div class="segment dark" role="group" aria-label="Choisir la version audio">
+            <button class="active" type="button" data-mode="source">Original</button>
+            <button type="button" data-mode="result">Nettoyé</button>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="disc-wrap" aria-hidden="true">
+            <div class="disc" id="disc">
+              <span class="label">SONAIRY</span>
+              <span class="hole"></span>
+            </div>
+          </div>
+          <div class="track">
+            <span class="eyebrow light" id="kind">Prêt à commencer</span>
+            <h1 id="title">Importez ou enregistrez un son</h1>
+            <p id="subtitle">Comparez l’original et le résultat sans quitter le lecteur.</p>
+            <div class="bars" id="bars" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <canvas class="wave" id="wave" width="960" height="132" aria-label="Forme d’onde, cliquez pour naviguer"></canvas>
+        <div class="times">
+          <span id="current">0:00</span>
+          <span id="duration">0:00</span>
+        </div>
+
+        <div class="controls">
+          <button class="icon" id="restart" type="button" aria-label="Revenir au début">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 6l-9 6 9 6V6z"/></svg>
+          </button>
+          <button class="play" id="play" type="button" aria-label="Lecture">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <label class="volume">
+            <span>Volume</span>
+            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9">
+          </label>
+        </div>
+
+        <p class="drop">Glissez un fichier audio ici, ou utilisez le panneau Source.</p>
+        <audio id="audio" preload="metadata"></audio>
+      </section>
+
+      <aside class="side">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Source</span>
+              <h2>Importer ou enregistrer</h2>
+            </div>
+            <span class="step">01</span>
+          </div>
+          <div class="actions">
+            <button class="button primary" id="import" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14"/></svg>
+              Importer
+            </button>
+            <button class="button secondary" id="record" type="button">
+              <span class="record-dot"></span>
+              Enregistrer
+            </button>
+          </div>
+          <input id="file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg" hidden>
+          <div class="recording" id="recording" hidden>
+            <div class="recording-head">
+              <span><i></i> Enregistrement en direct</span>
+              <strong id="timer">0:00</strong>
+            </div>
+            <canvas id="live" width="640" height="96" aria-label="Niveau du microphone"></canvas>
+            <button class="button dark" id="stop" type="button">Arrêter et nettoyer</button>
+          </div>
+          <p class="hint">WAV et MP3 sont acceptés. Le navigateur convertit la source en WAV mono avant le traitement Python.</p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Traitement</span>
+              <h2>Réglages du modèle</h2>
+            </div>
+            <span class="step">02</span>
+          </div>
+
+          <span class="field-label">Méthode</span>
+          <div class="segment" id="method" role="group" aria-label="Méthode de réduction">
+            <button type="button" data-method="subtract">Soustraction</button>
+            <button class="active" type="button" data-method="wiener">Wiener</button>
+          </div>
+
+          <label class="field">
+            <span>Intensité <strong id="value">85 %</strong></span>
+            <input id="strength" type="range" min="0" max="100" step="1" value="85">
+          </label>
+
+          <div class="fields">
+            <label class="field">
+              <span>Taille de trame</span>
+              <select id="frame">
+                <option value="512">512</option>
+                <option value="1024" selected>1024</option>
+                <option value="2048">2048</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Profil du bruit</span>
+              <select id="profile">
+                <option value="auto" selected>Automatique</option>
+                <option value="start">Début de l’audio</option>
+              </select>
+            </label>
+          </div>
+
+          <button class="button primary wide" id="process" type="button" disabled>Nettoyer l’audio</button>
+          <button class="button secondary wide" id="export" type="button" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14"/></svg>
+            Exporter en WAV
+          </button>
+          <p class="status" id="status" role="status">En attente d’une source audio.</p>
+        </section>
+
+        <section class="panel metrics-panel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">Mesures</span>
+              <h2>Résultat</h2>
+            </div>
+            <span class="step">03</span>
+          </div>
+          <div class="metrics">
+            <div><span>Durée</span><strong data-metric="duration">—</strong></div>
+            <div><span>Échantillonnage</span><strong data-metric="rate">—</strong></div>
+            <div><span>RMS avant → après</span><strong data-metric="rms">—</strong></div>
+            <div><span id="score-label">Variation du niveau</span><strong data-metric="score">—</strong></div>
+          </div>
+        </section>
+      </aside>
+
+      <section class="panel analysis">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Temps · Fréquence</span>
+            <h2>Spectrogrammes</h2>
+          </div>
+          <p>Les zones claires indiquent davantage d’énergie. Le vert citron marque les composantes les plus fortes.</p>
+        </div>
+        <div class="spectra">
+          <figure>
+            <canvas id="source-spectrum" width="640" height="288"></canvas>
+            <figcaption>Original</figcaption>
+          </figure>
+          <figure>
+            <canvas id="result-spectrum" width="640" height="288"></canvas>
+            <figcaption>Nettoyé</figcaption>
+          </figure>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>x[n] = s[n] + b[n]</span>
+      <span>STFT · estimation du bruit · gain spectral · overlap-add</span>
+    </footer>
+  </div>
+  <div class="toast" id="toast" role="alert"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
