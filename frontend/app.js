@@ -44,6 +44,7 @@ const elements = {
   sourceSpectrum: one("#source-spectrum"),
   resultSpectrum: one("#result-spectrum"),
   scoreLabel: one("#score-label"),
+  details: one("#details"),
   frame: one("#frame"),
   overlap: one("#overlap"),
   profileMode: one("#profile-mode"),
@@ -195,7 +196,7 @@ function busy(value) {
   elements.play.disabled = value || !(state.sourceUrl || state.resultUrl);
   elements.clean.textContent = value ? "Nettoyage…" : "Nettoyer";
   elements.recalc.disabled = value || !state.source;
-  elements.recalc.textContent = value ? "Calcul…" : "Recalculer";
+  elements.recalc.textContent = value ? "Nettoyage…" : "Appliquer";
 }
 
 // Prépare un canvas à la résolution réelle de l’écran.
@@ -324,7 +325,7 @@ function heat(canvas, matrix, duration, rate) {
   const context = view.context;
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
-  const box = axes(context, view, `${duration.toFixed(1)} s`, `${(rate / 2000).toFixed(1)} kHz`);
+  const box = axes(context, view, `${duration.toFixed(1)} s`, "Sons aigus");
   if (!matrix || !matrix.length || !matrix[0].length) {
     return;
   }
@@ -397,7 +398,7 @@ function profileChart(profile) {
   const context = view.context;
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
-  const box = axes(context, view, "Fréquence (Hz, log)", "dB relatif");
+  const box = axes(context, view, "Hauteur du son", "Intensité");
   if (!profile || !profile.frequency.length) {
     return;
   }
@@ -506,13 +507,13 @@ function analysis(data) {
   overlay(0);
   profileChart(values.profile);
   heat(elements.gainChart, values.gain || [], data.metrics.duration, data.metrics.rate);
-  line(elements.voiceChart, values.voice || [], "Temps", "V[m]", 0, 1);
-  line(elements.windowChart, values.window || [], "Échantillons", "w[n]", 0, 1);
+  line(elements.voiceChart, values.voice || [], "Temps", "Voix", 0, 1);
+  line(elements.windowChart, values.window || [], "Découpage", "Niveau", 0, 1);
   compare(values.compare || []);
   if (values.error) {
-    elements.error.textContent = `Erreur STFT → ISTFT : max ${values.error.max.toExponential(2)} · RMS ${values.error.rms.toExponential(2)}`;
+    elements.error.textContent = values.error.max < 1e-9 ? "Contrôle de reconstruction : parfait" : "Contrôle de reconstruction : très bon";
   } else {
-    elements.error.textContent = "Erreur STFT → ISTFT : recalculez cet ancien audio pour l’obtenir.";
+    elements.error.textContent = "Contrôle de reconstruction : appliquez à nouveau le nettoyage pour l’obtenir.";
   }
   updateDelta();
 }
@@ -523,7 +524,7 @@ function updateDelta() {
   const frame = selected || (state.rate >= 32000 ? 2048 : 1024);
   const deltaTime = frame / state.rate * 1000;
   const deltaFrequency = state.rate / frame;
-  elements.delta.textContent = `Δt = ${deltaTime.toFixed(1).replace(".", ",")} ms · Δf = ${deltaFrequency.toFixed(1).replace(".", ",")} Hz`;
+  elements.delta.textContent = deltaTime < 40 ? "Réactif aux changements" : deltaTime > 90 ? "Très précis sur les sons" : "Équilibre voix et bruit";
 }
 
 // Ajoute les paramètres du laboratoire à une requête de nettoyage.
@@ -541,7 +542,7 @@ function changedParams() {
   elements.strengthValue.textContent = `${elements.strength.value} %`;
   updateDelta();
   if (state.data) {
-    status("Paramètres modifiés. Cliquez sur Recalculer pour appliquer la nouvelle analyse.");
+    status("Réglages modifiés. Cliquez sur Appliquer pour entendre le nouveau résultat.");
   }
 }
 
@@ -550,14 +551,14 @@ function changedParams() {
 // - event : événement produit par le bouton de l’étape choisie.
 function stepPick(event) {
   const steps = {
-    signal: ["Signal observé", "x[n] = s[n] + b[n]", "Le microphone enregistre la somme de la voix propre et du bruit de ventilateur."],
-    frames: ["Découpage en trames", "x_m[n] = x[mH + n],  n = 0…N−1", "Le signal est découpé en trames de N échantillons, avancées de H échantillons à chaque pas. Le recouvrement évite de perdre l’information aux frontières."],
-    window: ["Fenêtre de Hann", "w[n] = 0,5 − 0,5 cos(2πn/(N−1))", "La fenêtre atténue les bords de chaque trame et réduit les discontinuités qui créeraient de fausses fréquences."],
-    stft: ["Transformée de Fourier à court terme", "X[m,k] = Σ_n x[mH+n] w[n] e^(−2iπkn/N)", "Chaque trame devient un spectre complexe : m désigne le temps, k la fréquence. La phase est conservée pour la reconstruction."],
-    profile: ["Profil du bruit", "|B̂[k]| estimé depuis les trames faibles", "Les trames où la voix est absente ou faible donnent une estimation du souffle et du ronronnement par fréquence."],
-    gain: ["Gain spectral", "Ŝ[m,k] = G[m,k] · X[m,k],  0 ≤ G ≤ 1", "Le gain conserve les zones temps-fréquence dominées par la voix et atténue celles dominées par le ventilateur."],
-    istft: ["Reconstruction", "ŝ[n] = overlap-add(ISTFT(Ŝ[m,k]))", "La transformée inverse reconstruit chaque trame, puis les trames recouvrantes sont additionnées et normalisées."],
-    result: ["Signal estimé", "résidu = x[n] − ŝ[n]", "Le résidu montre principalement ce qui a été retiré. S’il contient beaucoup de voix, le nettoyage est trop agressif."],
+    signal: ["Écoute de l’enregistrement", "Voix et bruit sont mélangés", "Le microphone reçoit la voix et le ventilateur en même temps."],
+    frames: ["Découpage en petits moments", "L’audio est lu par petites tranches", "Chaque tranche se recouvre avec la suivante pour garder un son continu."],
+    window: ["Adoucissement des bords", "Chaque tranche commence et se termine en douceur", "Cela évite les clics et les sons artificiels aux frontières."],
+    stft: ["Séparation des sons", "Graves, voix et aigus deviennent visibles", "Sonairy regarde quels sons sont présents à chaque moment."],
+    profile: ["Repérage du bruit", "Les moments calmes révèlent le ventilateur", "Le souffle régulier est reconnu pour pouvoir être retiré."],
+    gain: ["Choix de ce qui reste", "Garder la voix, atténuer le bruit", "Les sons dominés par la voix sont protégés, les autres sont réduits."],
+    istft: ["Reconstruction", "Les tranches nettoyées sont recollées", "Le résultat redevient un enregistrement continu et naturel."],
+    result: ["Résultat", "On peut aussi voir ce qui a été retiré", "Si le bruit retiré contient beaucoup de voix, le nettoyage est trop fort."],
   };
   const step = event.currentTarget.dataset.step;
   const values = steps[step];
@@ -584,10 +585,10 @@ function resetDetails() {
   overlay(0);
   profileChart(null);
   heat(elements.gainChart, [], 0, state.rate);
-  line(elements.voiceChart, [], "Temps", "V[m]", 0, 1);
-  line(elements.windowChart, [], "Échantillons", "w[n]", 0, 1);
+  line(elements.voiceChart, [], "Temps", "Voix", 0, 1);
+  line(elements.windowChart, [], "Découpage", "Niveau", 0, 1);
   compare([]);
-  elements.error.textContent = "Erreur STFT → ISTFT : —";
+  elements.error.textContent = "Contrôle de reconstruction : —";
   updateDelta();
 }
 
@@ -602,7 +603,7 @@ function details(data) {
   one('[data-metric="rate"]').textContent = `${(values.rate / 1000).toFixed(1)} kHz`;
   one('[data-metric="rms"]').textContent = `${values.before.toFixed(3)} → ${values.after.toFixed(3)}`;
   if (values.afterSnr !== null && values.afterSnr !== undefined) {
-    elements.scoreLabel.textContent = "SNR avant → après";
+    elements.scoreLabel.textContent = "Clarté avant → après";
     one('[data-metric="score"]').textContent = `${values.beforeSnr.toFixed(2)} → ${values.afterSnr.toFixed(2)} dB`;
   } else {
     elements.scoreLabel.textContent = "Variation du niveau";
@@ -1221,9 +1222,9 @@ function selectMethod(method) {
     button.querySelector("b").textContent = button.dataset.method === method ? "✓" : "";
   }
   const formulas = {
-    hybrid: "Hybride : G = sqrt(G_Wiener · G_soustraction), avec masque de voix et seconde passe dans les silences.",
-    wiener: "Wiener : G = P_voix / (P_voix + P_bruit), où les puissances sont estimées par fréquence.",
-    subtract: "Soustraction spectrale : |Ŝ|² = max(|X|² − |B̂|², plancher), phase de X conservée.",
+    hybrid: "Hybride : un équilibre entre douceur et suppression du bruit.",
+    wiener: "Wiener : le plus doux, il protège davantage la voix.",
+    subtract: "Soustraction : le plus fort, il vise le silence maximal.",
   };
   elements.methodFormula.textContent = formulas[method] || "";
 }
@@ -1372,6 +1373,7 @@ function bind() {
   elements.profileMode.addEventListener("change", changedParams);
   elements.strength.addEventListener("input", changedParams);
   elements.recalc.addEventListener("click", clean);
+  elements.details.addEventListener("toggle", resize);
 }
 
 // Initialise l’interface, vérifie le backend et charge l’historique SQLite.

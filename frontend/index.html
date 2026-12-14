@@ -91,120 +91,120 @@
 
         <p class="status" id="status" role="status">Importez un fichier ou enregistrez votre voix avec le ventilateur en fond.</p>
 
-        <details class="details" id="details" open>
-          <summary>Analyse numérique <span>Mathématiques et visualisations</span></summary>
+        <details class="details" id="details">
+          <summary><span class="summary-title">Voir comment le nettoyage fonctionne</span><span>Visualisations</span></summary>
 
           <div class="model-box">
             <div>
-              <span>Modèle du problème</span>
-              <strong>x[n] = s[n] + b[n]</strong>
-              <p>On observe la voix et le ventilateur mélangés. L’objectif est d’estimer s[n] sans connaître séparément s[n] et b[n].</p>
+              <span>Dans l’enregistrement</span>
+              <strong>Voix + souffle</strong>
+              <p>La voix et le bruit du ventilateur arrivent mélangés dans le même enregistrement.</p>
             </div>
             <div>
-              <span>Estimation</span>
-              <strong>ŝ[n] = ISTFT(G[m,k] · X[m,k])</strong>
-              <p>Le gain G conserve les zones dominées par la voix et atténue celles dominées par le bruit.</p>
+              <span>Le travail de Sonairy</span>
+              <strong>Garder la voix, retirer le bruit</strong>
+              <p>Sonairy repère les moments et les sons dominés par la voix, puis atténue le reste.</p>
             </div>
           </div>
 
           <div class="chain" aria-label="Chaîne de traitement">
-            <button class="active" type="button" data-step="signal">Signal</button>
-            <button type="button" data-step="frames">Trames</button>
-            <button type="button" data-step="window">Hann</button>
-            <button type="button" data-step="stft">STFT</button>
+            <button class="active" type="button" data-step="signal">Écoute</button>
+            <button type="button" data-step="frames">Découpage</button>
+            <button type="button" data-step="window">Adoucissement</button>
+            <button type="button" data-step="stft">Fréquences</button>
             <button type="button" data-step="profile">Bruit</button>
-            <button type="button" data-step="gain">Gain</button>
-            <button type="button" data-step="istft">ISTFT</button>
+            <button type="button" data-step="gain">Choix</button>
+            <button type="button" data-step="istft">Reconstruction</button>
             <button type="button" data-step="result">Résultat</button>
           </div>
           <div class="formula">
-            <strong id="formula-title">Signal observé</strong>
-            <code id="formula-code">x[n] = s[n] + b[n]</code>
+            <strong id="formula-title">Écoute de l’enregistrement</strong>
+            <strong id="formula-code">Voix et bruit sont mélangés</strong>
             <p id="formula-text">Le microphone enregistre la somme de la voix propre et du bruit de ventilateur.</p>
           </div>
 
           <div class="params">
             <label>
-              <span>Taille de trame</span>
+              <span>Précision du découpage</span>
               <select id="frame">
                 <option value="0" selected>Automatique</option>
-                <option value="512">512</option>
-                <option value="1024">1024</option>
-                <option value="2048">2048</option>
+                <option value="512">Fine</option>
+                <option value="1024">Équilibrée</option>
+                <option value="2048">Très précise</option>
               </select>
             </label>
             <label>
-              <span>Recouvrement</span>
+              <span>Continuité</span>
               <select id="overlap">
-                <option value="50">50 %</option>
-                <option value="75" selected>75 %</option>
+                <option value="50">Normale</option>
+                <option value="75" selected>Plus douce</option>
               </select>
             </label>
             <label>
-              <span>Profil du bruit</span>
+              <span>Repérage du bruit</span>
               <select id="profile-mode">
-                <option value="auto" selected>Trames faibles</option>
-                <option value="start">Début de l’audio</option>
+                <option value="auto" selected>Automatique</option>
+                <option value="start">Début silencieux</option>
               </select>
             </label>
             <label>
-              <span>Intensité <strong id="strength-value">100 %</strong></span>
+              <span>Force du nettoyage <strong id="strength-value">100 %</strong></span>
               <input id="strength" type="range" min="0" max="100" step="5" value="100">
             </label>
             <div class="delta">
-              <span>Résolutions</span>
-              <strong id="delta">Δt = 64 ms · Δf = 15,6 Hz</strong>
+              <span>Réglage choisi</span>
+              <strong id="delta">Découpage équilibré</strong>
             </div>
-            <button class="button primary" id="recalc" type="button" disabled>Recalculer</button>
+            <button class="button primary" id="recalc" type="button" disabled>Appliquer</button>
           </div>
 
           <div class="metrics">
             <div><span>Durée</span><strong data-metric="duration">—</strong></div>
-            <div><span>Échantillonnage</span><strong data-metric="rate">—</strong></div>
-            <div><span>RMS avant → après</span><strong data-metric="rms">—</strong></div>
+            <div><span>Qualité audio</span><strong data-metric="rate">—</strong></div>
+            <div><span>Niveau avant → après</span><strong data-metric="rms">—</strong></div>
             <div><span id="score-label">Variation du niveau</span><strong data-metric="score">—</strong></div>
           </div>
 
           <div class="charts">
             <figure class="wide">
-              <figcaption>Signal original, signal nettoyé et résidu retiré</figcaption>
+              <figcaption>Avant, après et bruit retiré</figcaption>
               <canvas id="overlay" width="960" height="260"></canvas>
-              <div class="legend"><span class="source">Original</span><span class="result">Nettoyé</span><span class="residual">Résidu x[n] − ŝ[n]</span></div>
+              <div class="legend"><span class="source">Original</span><span class="result">Nettoyé</span><span class="residual">Bruit retiré</span></div>
             </figure>
             <figure>
-              <figcaption>Spectrogramme original · échelle commune</figcaption>
+              <figcaption>Carte des sons avant</figcaption>
               <canvas id="source-spectrum" width="640" height="300"></canvas>
             </figure>
             <figure>
-              <figcaption>Spectrogramme nettoyé · −80 à 0 dB</figcaption>
+              <figcaption>Carte des sons après</figcaption>
               <canvas id="result-spectrum" width="640" height="300"></canvas>
             </figure>
             <figure>
-              <figcaption>Profil du bruit estimé |B̂(f)|</figcaption>
+              <figcaption>Bruit repéré selon la hauteur du son</figcaption>
               <canvas id="profile-chart" width="640" height="300"></canvas>
             </figure>
             <figure>
-              <figcaption>Carte du gain G[m,k] · 0 supprime, 1 conserve</figcaption>
+              <figcaption>Ce qui est gardé ou retiré</figcaption>
               <canvas id="gain-chart" width="640" height="300"></canvas>
             </figure>
             <figure>
-              <figcaption>Masque de voix V[m]</figcaption>
+              <figcaption>Présence de la voix</figcaption>
               <canvas id="voice-chart" width="640" height="300"></canvas>
             </figure>
             <figure>
-              <figcaption>Fenêtre de Hann et reconstruction</figcaption>
+              <figcaption>Adoucissement des bords</figcaption>
               <canvas id="window-chart" width="640" height="300"></canvas>
-              <p class="chart-note" id="error">Erreur STFT → ISTFT : —</p>
+              <p class="chart-note" id="error">Contrôle de reconstruction : —</p>
             </figure>
           </div>
 
           <div class="compare-box">
             <div>
-              <h3>Comparaison des modèles</h3>
-              <p id="method-formula">Hybride : G = sqrt(G_Wiener · G_soustraction), avec protection de la voix.</p>
+              <h3>Comparer les trois nettoyages</h3>
+              <p id="method-formula">Hybride : un équilibre entre douceur et suppression du bruit.</p>
             </div>
             <table>
-              <thead><tr><th>Modèle</th><th>RMS</th><th>Résidu RMS</th><th>SNR démo</th></tr></thead>
+              <thead><tr><th>Nettoyage</th><th>Niveau</th><th>Bruit retiré</th><th>Clarté démo</th></tr></thead>
               <tbody id="compare-body"><tr><td colspan="4">Nettoyez un audio pour comparer les modèles.</td></tr></tbody>
             </table>
           </div>
@@ -214,7 +214,7 @@
       <aside class="history" aria-label="Historique des audios nettoyés">
         <div class="history-head">
           <div>
-            <span>SQLite local</span>
+            <span>Vos audios</span>
             <h2>Historique</h2>
           </div>
           <strong id="count">0</strong>
@@ -225,8 +225,8 @@
     </main>
 
     <footer>
-      <span>x[n] = s[n] + b[n]</span>
-      <span>STFT · profil du ventilateur · gain protégé · overlap-add</span>
+      <span>Sonairy · une voix plus claire, sans le souffle</span>
+      <span>Importer · Nettoyer · Comparer · Exporter</span>
     </footer>
   </div>
   <div class="toast" id="toast" role="alert"></div>

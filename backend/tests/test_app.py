@@ -103,3 +103,8 @@ def test_frontend():
     html = (path.parent / "index.html").read_text()
     for identifier in ("overlay", "profile-chart", "gain-chart", "voice-chart", "window-chart", "compare-body", "recalc"):
         assert f'id="{identifier}"' in html
+    for term in ("SQLite", "STFT", "ISTFT", "x[n]", "overlap-add"):
+        assert term not in html
+    css = (path.parent / "style.css").read_text()
+    assert "position: sticky" in css
+    assert "backdrop-filter" in css
