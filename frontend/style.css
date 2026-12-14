@@ -1533,3 +1533,124 @@ footer {
     overflow-x: auto;
   }
 }
+
+
+/* Correction des débordements visibles sur écran moyen. */
+html,
+body {
+  overflow-x: clip;
+}
+
+main,
+.content,
+.details,
+.lab-content,
+.params,
+.charts,
+.steps,
+.compare-box {
+  min-width: 0;
+}
+
+.content > *,
+.lab-content > *,
+.charts > *,
+.params > * {
+  min-width: 0;
+}
+
+.steps {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.steps li {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.steps span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.params {
+  grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr));
+}
+
+.params select,
+.delta strong {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delta {
+  grid-column: span 3;
+}
+
+.params .button {
+  width: 100%;
+  min-width: 0;
+  padding: 0 14px;
+}
+
+.charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.charts canvas {
+  max-width: 100%;
+}
+
+.compare-box {
+  overflow-x: auto;
+}
+
+.compare-box table {
+  min-width: 520px;
+}
+
+@media (max-width: 1100px) {
+  main {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .params {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .delta {
+    grid-column: span 1;
+  }
+}
+
+@media (max-width: 960px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 700px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .steps,
+  .params,
+  .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .delta {
+    grid-column: auto;
+  }
+}

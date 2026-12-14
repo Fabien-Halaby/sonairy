@@ -119,3 +119,5 @@ def test_frontend():
     css = (path.parent / "style.css").read_text()
     assert "position: sticky" in css
     assert "backdrop-filter" in css
+    assert "overflow-x: clip" in css
+    assert "repeat(2, minmax(0, 1fr))" in css

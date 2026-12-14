@@ -297,7 +297,7 @@ function color(value) {
 // Retour :
 // - La zone utile du graphique, marges exclues.
 function axes(context, view, xlabel, ylabel) {
-  const box = { left: 48, top: 12, width: view.width - 62, height: view.height - 42 };
+  const box = { left: 54, top: 12, width: view.width - 68, height: view.height - 42 };
   context.strokeStyle = "rgba(255,255,255,0.22)";
   context.fillStyle = "rgba(255,255,255,0.62)";
   context.font = "11px Inter, sans-serif";
@@ -322,7 +322,7 @@ function heat(canvas, matrix, duration, rate) {
   const context = view.context;
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
-  const box = axes(context, view, `${duration.toFixed(1)} s`, "Sons aigus");
+  const box = axes(context, view, `${duration.toFixed(1)} s`, "Aigus");
   if (!matrix || !matrix.length || !matrix[0].length) {
     return;
   }
@@ -395,7 +395,7 @@ function profileChart(profile) {
   const context = view.context;
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
-  const box = axes(context, view, "Hauteur du son", "Intensité");
+  const box = axes(context, view, "Hauteur du son", "Niveau");
   if (!profile || !profile.frequency.length) {
     return;
   }
@@ -407,7 +407,7 @@ function profileChart(profile) {
   context.beginPath();
   for (let index = 0; index < frequencies.length; index += 1) {
     const x = box.left + (Math.log10(Math.max(20, frequencies[index])) - minimum) / (maximum - minimum) * box.width;
-    const y = box.top + (1 - Math.max(0, Math.min(1, (profile.value[index] + 80) / 80))) * box.height;
+    const y = box.top + (1 - Math.max(0, Math.min(1, (profile.value[index] + 60) / 60))) * box.height;
     if (index === 0) {
       context.moveTo(x, y);
     } else {
@@ -426,7 +426,7 @@ function overlay(progress = 0) {
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
   const duration = state.data ? state.data.metrics.duration : 0;
-  const box = axes(context, view, `${duration.toFixed(1)} s`, "Amplitude");
+  const box = axes(context, view, `${duration.toFixed(1)} s`, "Niveau");
   if (!state.data) {
     return;
   }
@@ -449,6 +449,12 @@ function overlay(progress = 0) {
         context.lineTo(x, y);
       }
     }
+    for (let index = values.length - 1; index >= 0; index -= 1) {
+      const x = box.left + index / Math.max(1, values.length - 1) * box.width;
+      const y = box.top + box.height / 2 + values[index] * box.height * 0.46;
+      context.lineTo(x, y);
+    }
+    context.closePath();
     context.stroke();
   }
   context.strokeStyle = "#ffffff";
