@@ -60,9 +60,6 @@ const elements = {
   error: one("#error"),
   compareBody: one("#compare-body"),
   methodFormula: one("#method-formula"),
-  formulaTitle: one("#formula-title"),
-  formulaCode: one("#formula-code"),
-  formulaText: one("#formula-text"),
 };
 
 const labels = {
@@ -470,7 +467,7 @@ function compare(rows) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.colSpan = 4;
-    cell.textContent = "Nettoyez un audio pour comparer les modèles.";
+    cell.textContent = "—";
     row.append(cell);
     elements.compareBody.append(row);
     return;
@@ -511,9 +508,9 @@ function analysis(data) {
   line(elements.windowChart, values.window || [], "Découpage", "Niveau", 0, 1);
   compare(values.compare || []);
   if (values.error) {
-    elements.error.textContent = values.error.max < 1e-9 ? "Contrôle de reconstruction : parfait" : "Contrôle de reconstruction : très bon";
+    elements.error.textContent = values.error.max < 1e-9 ? "Contrôle : parfait" : "Contrôle : très bon";
   } else {
-    elements.error.textContent = "Contrôle de reconstruction : appliquez à nouveau le nettoyage pour l’obtenir.";
+    elements.error.textContent = "Contrôle : —";
   }
   updateDelta();
 }
@@ -546,36 +543,10 @@ function changedParams() {
   }
 }
 
-// Affiche la formule correspondant à une étape de la chaîne de traitement.
-// Paramètre :
-// - event : événement produit par le bouton de l’étape choisie.
-function stepPick(event) {
-  const steps = {
-    signal: ["Écoute de l’enregistrement", "Voix et bruit sont mélangés", "Le microphone reçoit la voix et le ventilateur en même temps."],
-    frames: ["Découpage en petits moments", "L’audio est lu par petites tranches", "Chaque tranche se recouvre avec la suivante pour garder un son continu."],
-    window: ["Adoucissement des bords", "Chaque tranche commence et se termine en douceur", "Cela évite les clics et les sons artificiels aux frontières."],
-    stft: ["Séparation des sons", "Graves, voix et aigus deviennent visibles", "Sonairy regarde quels sons sont présents à chaque moment."],
-    profile: ["Repérage du bruit", "Les moments calmes révèlent le ventilateur", "Le souffle régulier est reconnu pour pouvoir être retiré."],
-    gain: ["Choix de ce qui reste", "Garder la voix, atténuer le bruit", "Les sons dominés par la voix sont protégés, les autres sont réduits."],
-    istft: ["Reconstruction", "Les tranches nettoyées sont recollées", "Le résultat redevient un enregistrement continu et naturel."],
-    result: ["Résultat", "On peut aussi voir ce qui a été retiré", "Si le bruit retiré contient beaucoup de voix, le nettoyage est trop fort."],
-  };
-  const step = event.currentTarget.dataset.step;
-  const values = steps[step];
-  if (!values) {
-    return;
-  }
-  for (const button of all("[data-step]")) {
-    button.classList.toggle("active", button.dataset.step === step);
-  }
-  elements.formulaTitle.textContent = values[0];
-  elements.formulaCode.textContent = values[1];
-  elements.formulaText.textContent = values[2];
-}
-
 // Réinitialise les mesures et les visualisations du laboratoire d’analyse.
 function resetDetails() {
   state.data = null;
+  elements.details.classList.remove("has-data");
   for (const node of all("[data-metric]")) {
     node.textContent = "—";
   }
@@ -588,7 +559,7 @@ function resetDetails() {
   line(elements.voiceChart, [], "Temps", "Voix", 0, 1);
   line(elements.windowChart, [], "Découpage", "Niveau", 0, 1);
   compare([]);
-  elements.error.textContent = "Contrôle de reconstruction : —";
+  elements.error.textContent = "Contrôle : —";
   updateDelta();
 }
 
@@ -597,6 +568,7 @@ function resetDetails() {
 // - data : élément complet renvoyé par le backend.
 function details(data) {
   state.data = data;
+  elements.details.classList.add("has-data");
   state.rate = data.metrics.rate;
   const values = data.metrics;
   one('[data-metric="duration"]').textContent = `${values.duration.toFixed(2)} s`;
@@ -1365,15 +1337,15 @@ function bind() {
   for (const button of all("[data-method]")) {
     button.addEventListener("click", select);
   }
-  for (const button of all("[data-step]")) {
-    button.addEventListener("click", stepPick);
-  }
   elements.frame.addEventListener("change", changedParams);
   elements.overlap.addEventListener("change", changedParams);
   elements.profileMode.addEventListener("change", changedParams);
   elements.strength.addEventListener("input", changedParams);
   elements.recalc.addEventListener("click", clean);
   elements.details.addEventListener("toggle", resize);
+  for (const node of all(".more")) {
+    node.addEventListener("toggle", resize);
+  }
 }
 
 // Initialise l’interface, vérifie le backend et charge l’historique SQLite.

@@ -92,121 +92,113 @@
         <p class="status" id="status" role="status"></p>
 
         <details class="details" id="details">
-          <summary><span class="summary-title">Voir comment le nettoyage fonctionne</span><span>Visualisations</span></summary>
+          <summary><span class="summary-title">Résultat en images</span><span>Avant · Après</span></summary>
 
-          <div class="model-box">
-            <div>
-              <span>Dans l’enregistrement</span>
-              <strong>Voix + souffle</strong>
-              <p>La voix et le bruit du ventilateur arrivent mélangés dans le même enregistrement.</p>
+          <div class="lab-empty">
+            <div class="empty-bars" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <strong>Le résultat apparaîtra ici</strong>
+            <p>Nettoyez un audio pour voir ce qui a été gardé et ce qui a été retiré.</p>
+          </div>
+
+          <div class="lab-content">
+            <ol class="steps" aria-label="Étapes du nettoyage">
+              <li><b>1</b><span>Écouter</span></li>
+              <li><b>2</b><span>Repérer le bruit</span></li>
+              <li><b>3</b><span>Nettoyer</span></li>
+              <li><b>4</b><span>Comparer</span></li>
+            </ol>
+
+            <div class="params">
+              <label class="force">
+                <span>Force <strong id="strength-value">100 %</strong></span>
+                <input id="strength" type="range" min="0" max="100" step="5" value="100">
+              </label>
+              <label>
+                <span>Précision</span>
+                <select id="frame">
+                  <option value="0" selected>Automatique</option>
+                  <option value="512">Fine</option>
+                  <option value="1024">Équilibrée</option>
+                  <option value="2048">Très précise</option>
+                </select>
+              </label>
+              <label>
+                <span>Continuité</span>
+                <select id="overlap">
+                  <option value="50">Normale</option>
+                  <option value="75" selected>Plus douce</option>
+                </select>
+              </label>
+              <label>
+                <span>Bruit</span>
+                <select id="profile-mode">
+                  <option value="auto" selected>Automatique</option>
+                  <option value="start">Début silencieux</option>
+                </select>
+              </label>
+              <div class="delta">
+                <span>Réglage</span>
+                <strong id="delta">Équilibre voix et bruit</strong>
+              </div>
+              <button class="button primary" id="recalc" type="button" disabled>Appliquer</button>
             </div>
-            <div>
-              <span>Le travail de Sonairy</span>
-              <strong>Garder la voix, retirer le bruit</strong>
-              <p>Sonairy repère les moments et les sons dominés par la voix, puis atténue le reste.</p>
+
+            <div class="metrics">
+              <div><span>Durée</span><strong data-metric="duration">—</strong></div>
+              <div><span>Niveau</span><strong data-metric="rms">—</strong></div>
+              <div><span id="score-label">Clarté</span><strong data-metric="score">—</strong></div>
+              <div hidden><span>Qualité</span><strong data-metric="rate">—</strong></div>
             </div>
-          </div>
 
-          <div class="chain" aria-label="Chaîne de traitement">
-            <button class="active" type="button" data-step="signal">Écoute</button>
-            <button type="button" data-step="frames">Découpage</button>
-            <button type="button" data-step="window">Adoucissement</button>
-            <button type="button" data-step="stft">Fréquences</button>
-            <button type="button" data-step="profile">Bruit</button>
-            <button type="button" data-step="gain">Choix</button>
-            <button type="button" data-step="istft">Reconstruction</button>
-            <button type="button" data-step="result">Résultat</button>
-          </div>
-          <div class="formula">
-            <strong id="formula-title">Écoute de l’enregistrement</strong>
-            <strong id="formula-code">Voix et bruit sont mélangés</strong>
-            <p id="formula-text">Le microphone enregistre la somme de la voix propre et du bruit de ventilateur.</p>
-          </div>
-
-          <div class="params">
-            <label>
-              <span>Précision du découpage</span>
-              <select id="frame">
-                <option value="0" selected>Automatique</option>
-                <option value="512">Fine</option>
-                <option value="1024">Équilibrée</option>
-                <option value="2048">Très précise</option>
-              </select>
-            </label>
-            <label>
-              <span>Continuité</span>
-              <select id="overlap">
-                <option value="50">Normale</option>
-                <option value="75" selected>Plus douce</option>
-              </select>
-            </label>
-            <label>
-              <span>Repérage du bruit</span>
-              <select id="profile-mode">
-                <option value="auto" selected>Automatique</option>
-                <option value="start">Début silencieux</option>
-              </select>
-            </label>
-            <label>
-              <span>Force du nettoyage <strong id="strength-value">100 %</strong></span>
-              <input id="strength" type="range" min="0" max="100" step="5" value="100">
-            </label>
-            <div class="delta">
-              <span>Réglage choisi</span>
-              <strong id="delta">Découpage équilibré</strong>
+            <div class="charts">
+              <figure class="wide hero-chart">
+                <figcaption>Avant, après et bruit retiré</figcaption>
+                <canvas id="overlay" width="960" height="260"></canvas>
+                <div class="legend"><span class="source">Avant</span><span class="result">Après</span><span class="residual">Retiré</span></div>
+              </figure>
+              <figure>
+                <figcaption>Les sons avant</figcaption>
+                <canvas id="source-spectrum" width="640" height="300"></canvas>
+              </figure>
+              <figure>
+                <figcaption>Les sons après</figcaption>
+                <canvas id="result-spectrum" width="640" height="300"></canvas>
+              </figure>
             </div>
-            <button class="button primary" id="recalc" type="button" disabled>Appliquer</button>
-          </div>
 
-          <div class="metrics">
-            <div><span>Durée</span><strong data-metric="duration">—</strong></div>
-            <div><span>Qualité audio</span><strong data-metric="rate">—</strong></div>
-            <div><span>Niveau avant → après</span><strong data-metric="rms">—</strong></div>
-            <div><span id="score-label">Variation du niveau</span><strong data-metric="score">—</strong></div>
-          </div>
+            <details class="more">
+              <summary>Plus d’images</summary>
+              <div class="charts">
+                <figure>
+                  <figcaption>Le bruit repéré</figcaption>
+                  <canvas id="profile-chart" width="640" height="300"></canvas>
+                </figure>
+                <figure>
+                  <figcaption>Gardé ou retiré</figcaption>
+                  <canvas id="gain-chart" width="640" height="300"></canvas>
+                </figure>
+                <figure>
+                  <figcaption>Présence de la voix</figcaption>
+                  <canvas id="voice-chart" width="640" height="300"></canvas>
+                </figure>
+                <figure>
+                  <figcaption>Bords adoucis</figcaption>
+                  <canvas id="window-chart" width="640" height="300"></canvas>
+                  <p class="chart-note" id="error">Contrôle : —</p>
+                </figure>
+              </div>
+            </details>
 
-          <div class="charts">
-            <figure class="wide">
-              <figcaption>Avant, après et bruit retiré</figcaption>
-              <canvas id="overlay" width="960" height="260"></canvas>
-              <div class="legend"><span class="source">Original</span><span class="result">Nettoyé</span><span class="residual">Bruit retiré</span></div>
-            </figure>
-            <figure>
-              <figcaption>Carte des sons avant</figcaption>
-              <canvas id="source-spectrum" width="640" height="300"></canvas>
-            </figure>
-            <figure>
-              <figcaption>Carte des sons après</figcaption>
-              <canvas id="result-spectrum" width="640" height="300"></canvas>
-            </figure>
-            <figure>
-              <figcaption>Bruit repéré selon la hauteur du son</figcaption>
-              <canvas id="profile-chart" width="640" height="300"></canvas>
-            </figure>
-            <figure>
-              <figcaption>Ce qui est gardé ou retiré</figcaption>
-              <canvas id="gain-chart" width="640" height="300"></canvas>
-            </figure>
-            <figure>
-              <figcaption>Présence de la voix</figcaption>
-              <canvas id="voice-chart" width="640" height="300"></canvas>
-            </figure>
-            <figure>
-              <figcaption>Adoucissement des bords</figcaption>
-              <canvas id="window-chart" width="640" height="300"></canvas>
-              <p class="chart-note" id="error">Contrôle de reconstruction : —</p>
-            </figure>
-          </div>
-
-          <div class="compare-box">
-            <div>
-              <h3>Comparer les trois nettoyages</h3>
-              <p id="method-formula">Hybride : un équilibre entre douceur et suppression du bruit.</p>
+            <div class="compare-box">
+              <div>
+                <h3>Trois façons de nettoyer</h3>
+                <p id="method-formula">Hybride : un équilibre entre douceur et suppression du bruit.</p>
+              </div>
+              <table>
+                <thead><tr><th>Méthode</th><th>Niveau</th><th>Retiré</th><th>Clarté</th></tr></thead>
+                <tbody id="compare-body"><tr><td colspan="4">—</td></tr></tbody>
+              </table>
             </div>
-            <table>
-              <thead><tr><th>Nettoyage</th><th>Niveau</th><th>Bruit retiré</th><th>Clarté démo</th></tr></thead>
-              <tbody id="compare-body"><tr><td colspan="4">Nettoyez un audio pour comparer les modèles.</td></tr></tbody>
-            </table>
           </div>
         </details>
       </section>

@@ -99,7 +99,7 @@ def test_frontend():
     assert "if (state.icon !== playing)" in text
     assert "Math.floor(view.width / 5)" in text
     assert "appendParams(form)" in text
-    assert "function stepPick" in text
+    assert "has-data" in text
     html = (path.parent / "index.html").read_text()
     for identifier in ("overlay", "profile-chart", "gain-chart", "voice-chart", "window-chart", "compare-body", "recalc"):
         assert f'id="{identifier}"' in html
@@ -113,6 +113,9 @@ def test_frontend():
     ):
         assert term not in html
         assert term not in text
+    assert "Résultat en images" in html
+    assert "Voir comment le nettoyage fonctionne" not in html
+    assert "Dans l’enregistrement" not in html
     css = (path.parent / "style.css").read_text()
     assert "position: sticky" in css
     assert "backdrop-filter" in css
