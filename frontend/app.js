@@ -60,7 +60,6 @@ const elements = {
   error: one("#error"),
   compareBody: one("#compare-body"),
   compareHead: one("#compare-head"),
-  methodFormula: one("#method-formula"),
 };
 
 const labels = {
@@ -1216,12 +1215,6 @@ function selectMethod(method) {
   for (const button of all("[data-method]")) {
     button.querySelector("b").textContent = button.dataset.method === method ? "✓" : "";
   }
-  const formulas = {
-    hybrid: "Hybride : un équilibre entre douceur et suppression du bruit.",
-    wiener: "Wiener : le plus doux, il protège davantage la voix.",
-    subtract: "Soustraction : le plus fort, il vise le silence maximal.",
-  };
-  elements.methodFormula.textContent = formulas[method] || "";
 }
 
 // Réagit au choix d’un modèle dans le menu.
