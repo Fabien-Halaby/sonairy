@@ -23,7 +23,7 @@ const elements = {
   wave: one("#wave"),
   current: one("#current"),
   duration: one("#duration"),
-  state: one("#state"),
+  cancel: one("#cancel"),
   kind: one("#kind"),
   title: one("#title"),
   subtitle: one("#subtitle"),
@@ -185,15 +185,36 @@ function empty() {
 // - value : vrai pendant un traitement ou un chargement.
 function busy(value) {
   state.busy = value;
-  elements.demo.disabled = value;
-  elements.import.disabled = value;
-  elements.record.disabled = value;
-  elements.clean.disabled = value || !state.source;
-  elements.export.disabled = value || !state.resultUrl;
-  elements.play.disabled = value || !(state.sourceUrl || state.resultUrl);
-  elements.clean.textContent = value ? "Nettoyage…" : "Nettoyer";
-  elements.recalc.disabled = value || !state.source;
-  elements.recalc.textContent = value ? "Nettoyage…" : "Appliquer";
+  controls();
+}
+
+// Active ou désactive les actions selon la lecture et le traitement en cours.
+function controls() {
+  const playing = !elements.audio.paused && !elements.audio.ended;
+  const blocked = state.busy || playing;
+  elements.demo.disabled = blocked;
+  elements.import.disabled = blocked;
+  elements.record.disabled = state.busy || playing;
+  elements.clean.disabled = blocked || !state.source;
+  elements.export.disabled = blocked || !state.resultUrl;
+  elements.model.disabled = blocked;
+  elements.recalc.disabled = blocked || !state.source;
+  elements.play.disabled = state.busy || !(state.sourceUrl || state.resultUrl);
+  elements.cancel.disabled = !playing;
+  elements.clean.textContent = state.busy ? "Nettoyage…" : "Nettoyer";
+  elements.recalc.textContent = state.busy ? "Nettoyage…" : "Appliquer";
+  for (const button of all("[data-mode]")) {
+    button.disabled = blocked || (button.dataset.mode === "result" && !state.resultUrl);
+  }
+}
+
+// Arrête complètement la lecture en cours et remet le lecteur au début.
+function cancel() {
+  elements.audio.pause();
+  elements.audio.currentTime = 0;
+  cancelAnimationFrame(state.frame);
+  state.level = 0;
+  render();
 }
 
 // Prépare un canvas à la résolution réelle de l’écran.
@@ -637,6 +658,7 @@ function render() {
   if (!state.media) {
     draw(state.mode === "result" ? state.resultPeaks : state.sourcePeaks, progress, state.level);
   }
+  controls();
   if (state.data) {
     overlay(progress);
   }
@@ -687,7 +709,6 @@ function ended() {
   cancelAnimationFrame(state.frame);
   state.level = 0;
   elements.audio.currentTime = 0;
-  elements.state.textContent = "Terminé";
   render();
 }
 
@@ -716,14 +737,12 @@ async function play() {
     if (elements.audio.paused) {
       await prepareAudio();
       await elements.audio.play();
-      elements.state.textContent = state.mode === "result" ? "Nettoyé" : "Original";
       cancelAnimationFrame(state.frame);
       state.frame = requestAnimationFrame(tick);
     } else {
       elements.audio.pause();
       cancelAnimationFrame(state.frame);
       state.level = 0;
-      elements.state.textContent = "Pause";
     }
   } catch (error) {
     fail(error);
@@ -769,7 +788,6 @@ function switchMode(mode) {
   elements.audio.src = mode === "result" ? state.resultUrl : state.sourceUrl;
   elements.audio.load();
   elements.kind.textContent = mode === "result" ? "Audio nettoyé" : "Audio original";
-  elements.state.textContent = mode === "result" ? "Nettoyé" : "Original";
   render();
 }
 
@@ -891,7 +909,6 @@ function load(blob, title, values, rate) {
   }
   resetDetails();
   heading(title, "Audio original", "Écoutez la source ou lancez le nettoyage avec le modèle choisi.");
-  elements.state.textContent = "Chargé";
   switchMode("source");
   busy(false);
   status("Audio chargé.");
@@ -1158,7 +1175,6 @@ function resetPlayer() {
   state.mode = "source";
   resetDetails();
   heading("Importez ou enregistrez un audio", "", "");
-  elements.state.textContent = "En attente";
   for (const button of all("[data-mode]")) {
     button.classList.toggle("active", button.dataset.mode === "source");
     if (button.dataset.mode === "result") {
@@ -1255,7 +1271,6 @@ function recordData(event) {
 async function recorded(blob) {
   elements.record.classList.remove("recording");
   elements.record.innerHTML = '<span class="dot"></span> Enregistrer';
-  elements.state.textContent = "Chargé";
   await prepare(blob, "Enregistrement microphone");
 }
 
@@ -1306,7 +1321,6 @@ async function record() {
     source.connect(state.analyser);
     state.started = Date.now();
     heading("Enregistrement en direct", "Microphone", "Parlez normalement avec le souffle ou le ventilateur en fond.");
-    elements.state.textContent = "Enregistrement";
     elements.record.classList.add("recording");
     elements.record.innerHTML = '<span class="dot"></span> Arrêter';
     status("Enregistrement en cours. Cliquez sur Arrêter lorsque vous avez terminé.");
@@ -1336,6 +1350,7 @@ function bind() {
   elements.demo.addEventListener("click", demo);
   elements.export.addEventListener("click", exported);
   elements.play.addEventListener("click", play);
+  elements.cancel.addEventListener("click", cancel);
   elements.wave.addEventListener("click", seek);
   elements.model.addEventListener("click", toggleMenu);
   elements.audio.addEventListener("loadedmetadata", metadata);

@@ -117,6 +117,10 @@ def test_frontend():
     assert "—" not in html
     assert "—" not in text
     assert "removed-bar" in text
+    assert 'id="cancel"' in html
+    assert 'id="state"' not in html
+    assert "function cancel" in text
+    assert "elements.cancel.disabled = !playing" in text
     assert "Voir comment le nettoyage fonctionne" not in html
     assert "Dans l’enregistrement" not in html
     css = (path.parent / "style.css").read_text()

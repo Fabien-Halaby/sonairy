@@ -1728,3 +1728,30 @@ main,
 .compare-box h3 {
   margin: 0 0 12px;
 }
+
+.cancel {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(217, 255, 74, 0.55);
+  border-radius: 50%;
+  color: var(--accent);
+  background: rgba(217, 255, 74, 0.08);
+  transition: transform 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+}
+
+.cancel:hover:not(:disabled) {
+  background: rgba(217, 255, 74, 0.18);
+  transform: scale(1.06);
+}
+
+.cancel svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 2.4;
+}
