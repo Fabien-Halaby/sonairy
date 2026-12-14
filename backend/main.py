@@ -51,10 +51,14 @@ def init():
                 result TEXT NOT NULL,
                 metrics TEXT NOT NULL,
                 waveform TEXT NOT NULL,
-                spectrogram TEXT NOT NULL
+                spectrogram TEXT NOT NULL,
+                analysis TEXT NOT NULL DEFAULT '{}' 
             )
             """
         )
+        columns = [row[1] for row in connection.execute("PRAGMA table_info(items)")]
+        if "analysis" not in columns:
+            connection.execute("ALTER TABLE items ADD COLUMN analysis TEXT NOT NULL DEFAULT '{}'")
 
 
 # Convertit une ligne SQLite en objet simple pour le front-end.
@@ -78,6 +82,7 @@ def item(row, detail=False):
         data["metrics"] = json.loads(row["metrics"])
         data["waveform"] = json.loads(row["waveform"])
         data["spectrogram"] = json.loads(row["spectrogram"])
+        data["analysis"] = json.loads(row["analysis"] or "{}")
     return data
 
 
@@ -97,8 +102,8 @@ def save(title, source, rate, method, data):
         cursor = connection.execute(
             """
             INSERT INTO items
-            (title, duration, rate, method, created, source, result, metrics, waveform, spectrogram)
-            VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?)
+            (title, duration, rate, method, created, source, result, metrics, waveform, spectrogram, analysis)
+            VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?)
             """,
             (
                 title[:120] or "Audio sans titre",
@@ -109,6 +114,7 @@ def save(title, source, rate, method, data):
                 json.dumps(data["metrics"]),
                 json.dumps(data["waveform"]),
                 json.dumps(data["spectrogram"]),
+                json.dumps(data["analysis"]),
             ),
         )
         item_id = cursor.lastrowid
@@ -157,6 +163,10 @@ async def clean(
     file: UploadFile = File(...),
     title: str = Form("Audio sans titre"),
     method: Method = Form("hybrid"),
+    frame: int = Form(0),
+    overlap: int = Form(75),
+    strength: float = Form(1.0, ge=0.0, le=1.0),
+    profile: Literal["auto", "start"] = Form("auto"),
 ):
     content = await file.read()
     if len(content) > 25 * 1024 * 1024:
@@ -167,7 +177,9 @@ async def clean(
         raise HTTPException(status_code=422, detail="Le fichier WAV est illisible ou non pris en charge.") from error
     if signal.size == 0 or signal.size / rate > 300:
         raise HTTPException(status_code=422, detail="La durée doit être comprise entre 0 et 5 minutes.")
-    data = dsp.clean(signal, rate, method)
+    if frame not in (0, 512, 1024, 2048) or overlap not in (50, 75):
+        raise HTTPException(status_code=422, detail="Paramètres STFT invalides.")
+    data = dsp.clean(signal, rate, method, frame, overlap, strength, profile)
     return save(title, signal, rate, method, data)
 
 
@@ -177,9 +189,17 @@ async def clean(
 # Retour :
 # - L’élément d’historique complet, enrichi des SNR avant et après.
 @app.post("/api/demo")
-def demo(method: Method = Form("hybrid")):
+def demo(
+    method: Method = Form("hybrid"),
+    frame: int = Form(0),
+    overlap: int = Form(75),
+    strength: float = Form(1.0, ge=0.0, le=1.0),
+    profile: Literal["auto", "start"] = Form("auto"),
+):
+    if frame not in (0, 512, 1024, 2048) or overlap not in (50, 75):
+        raise HTTPException(status_code=422, detail="Paramètres STFT invalides.")
     reference, source, rate = dsp.demo()
-    data = dsp.clean(source, rate, method)
+    data = dsp.clean(source, rate, method, frame, overlap, strength, profile, reference)
     data["metrics"]["beforeSnr"] = round(dsp.snr(reference, source), 2)
     data["metrics"]["afterSnr"] = round(dsp.snr(reference, data["signal"]), 2)
     return save("Démo souffle et ventilateur", source, rate, method, data)

@@ -721,3 +721,265 @@ footer {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+.model-box {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.model-box div {
+  border-radius: 19px;
+  padding: 17px;
+  color: white;
+  background: var(--ink);
+}
+
+.model-box span {
+  display: block;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.7rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.model-box strong {
+  display: block;
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 1.12rem;
+}
+
+.model-box p {
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, 0.68);
+  line-height: 1.5;
+}
+
+.chain {
+  display: flex;
+  gap: 7px;
+  margin-top: 16px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.chain button {
+  flex: 1 0 auto;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 15px;
+  color: var(--muted);
+  background: white;
+  font-weight: 850;
+}
+
+.chain button.active {
+  border-color: var(--ink);
+  color: var(--accent);
+  background: var(--ink);
+}
+
+.formula {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 8px 18px;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  padding: 16px;
+  background: #f0ece3;
+}
+
+.formula code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.formula p {
+  grid-column: 2;
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.params {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto;
+  align-items: end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.params label,
+.delta {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.params select {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 11px;
+  color: var(--ink);
+  background: white;
+  font-weight: 750;
+}
+
+.params input {
+  width: 100%;
+  accent-color: var(--ink);
+}
+
+.delta strong {
+  min-height: 46px;
+  border-radius: 14px;
+  padding: 13px 12px;
+  color: var(--ink);
+  background: #f0ece3;
+  white-space: nowrap;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.charts figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.charts figure.wide {
+  grid-column: 1 / -1;
+}
+
+.charts figcaption {
+  margin-bottom: 9px;
+  font-weight: 900;
+}
+
+.charts canvas {
+  display: block;
+  width: 100%;
+  height: 210px;
+  border: 1px solid rgba(22, 20, 16, 0.08);
+  border-radius: 18px;
+  background: #11100e;
+}
+
+.charts figure.wide canvas {
+  height: 190px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 9px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 750;
+}
+
+.legend span::before {
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 7px;
+  border-radius: 999px;
+  content: "";
+  vertical-align: middle;
+}
+
+.legend .source::before { background: #8d877b; }
+.legend .result::before { background: #a8cc18; }
+.legend .residual::before { background: var(--danger); }
+
+.chart-note {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.compare-box {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr);
+  gap: 20px;
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+.compare-box h3 {
+  margin: 0 0 8px;
+}
+
+.compare-box p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.compare-box table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f0ece3;
+}
+
+.compare-box th,
+.compare-box td {
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.compare-box th {
+  color: var(--muted);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.compare-box tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .params {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .charts,
+  .compare-box {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .model-box,
+  .formula {
+    grid-template-columns: 1fr;
+  }
+
+  .formula p {
+    grid-column: 1;
+  }
+
+  .params {
+    grid-template-columns: 1fr;
+  }
+}

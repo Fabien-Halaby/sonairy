@@ -44,6 +44,24 @@ const elements = {
   sourceSpectrum: one("#source-spectrum"),
   resultSpectrum: one("#result-spectrum"),
   scoreLabel: one("#score-label"),
+  frame: one("#frame"),
+  overlap: one("#overlap"),
+  profileMode: one("#profile-mode"),
+  strength: one("#strength"),
+  strengthValue: one("#strength-value"),
+  delta: one("#delta"),
+  recalc: one("#recalc"),
+  overlay: one("#overlay"),
+  profileChart: one("#profile-chart"),
+  gainChart: one("#gain-chart"),
+  voiceChart: one("#voice-chart"),
+  windowChart: one("#window-chart"),
+  error: one("#error"),
+  compareBody: one("#compare-body"),
+  methodFormula: one("#method-formula"),
+  formulaTitle: one("#formula-title"),
+  formulaCode: one("#formula-code"),
+  formulaText: one("#formula-text"),
 };
 
 const labels = {
@@ -81,6 +99,7 @@ const state = {
   level: 0,
   exportUrl: null,
   icon: null,
+  rate: 16000,
 };
 
 // Formate une durée en secondes sous la forme minutes et secondes.
@@ -175,6 +194,8 @@ function busy(value) {
   elements.export.disabled = value || !state.resultUrl;
   elements.play.disabled = value || !(state.sourceUrl || state.resultUrl);
   elements.clean.textContent = value ? "Nettoyage…" : "Nettoyer";
+  elements.recalc.disabled = value || !state.source;
+  elements.recalc.textContent = value ? "Calcul…" : "Recalculer";
 }
 
 // Prépare un canvas à la résolution réelle de l’écran.
@@ -269,37 +290,289 @@ function color(value) {
   return `rgb(${level},${Math.round(level * 0.97)},${Math.round(level * 0.9)})`;
 }
 
-// Dessine un spectrogramme normalisé dans la zone Détails.
+// Dessine les axes et les étiquettes d’un graphique scientifique.
 // Paramètres :
-// - canvas : canvas destiné au spectrogramme.
-// - matrix : matrice de valeurs comprises entre 0 et 1.
-function spectrogram(canvas, matrix) {
+// - context : contexte de dessin du canvas.
+// - view : dimensions CSS du canvas.
+// - xlabel : étiquette de l’axe horizontal.
+// - ylabel : étiquette de l’axe vertical.
+// Retour :
+// - La zone utile du graphique, marges exclues.
+function axes(context, view, xlabel, ylabel) {
+  const box = { left: 48, top: 12, width: view.width - 62, height: view.height - 42 };
+  context.strokeStyle = "rgba(255,255,255,0.22)";
+  context.fillStyle = "rgba(255,255,255,0.62)";
+  context.font = "11px Inter, sans-serif";
+  context.beginPath();
+  context.moveTo(box.left, box.top);
+  context.lineTo(box.left, box.top + box.height);
+  context.lineTo(box.left + box.width, box.top + box.height);
+  context.stroke();
+  context.fillText(ylabel, 6, box.top + 10);
+  context.fillText(xlabel, box.left + box.width - context.measureText(xlabel).width, view.height - 8);
+  return box;
+}
+
+// Dessine une matrice temps-fréquence avec axes temps et fréquence.
+// Paramètres :
+// - canvas : canvas de destination.
+// - matrix : matrice normalisée entre 0 et 1.
+// - duration : durée totale en secondes.
+// - rate : fréquence d’échantillonnage en hertz.
+function heat(canvas, matrix, duration, rate) {
   const view = screen(canvas);
   const context = view.context;
   context.fillStyle = "#11100e";
   context.fillRect(0, 0, view.width, view.height);
+  const box = axes(context, view, `${duration.toFixed(1)} s`, `${(rate / 2000).toFixed(1)} kHz`);
   if (!matrix || !matrix.length || !matrix[0].length) {
-    context.strokeStyle = "rgba(255,255,255,0.12)";
-    for (let index = 1; index < 6; index += 1) {
-      const y = view.height * index / 6;
-      context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(view.width, y);
-      context.stroke();
-    }
     return;
   }
-  const width = view.width / matrix[0].length;
-  const height = view.height / matrix.length;
+  const width = box.width / matrix[0].length;
+  const height = box.height / matrix.length;
   for (let row = 0; row < matrix.length; row += 1) {
     for (let col = 0; col < matrix[0].length; col += 1) {
       context.fillStyle = color(matrix[row][col]);
-      context.fillRect(col * width, row * height, Math.ceil(width), Math.ceil(height));
+      context.fillRect(box.left + col * width, box.top + row * height, Math.ceil(width), Math.ceil(height));
     }
   }
 }
 
-// Réinitialise les mesures et les spectrogrammes de la zone Détails.
+// Dessine un spectrogramme sur l’échelle dB commune calculée par le backend.
+// Paramètres :
+// - canvas : canvas de destination.
+// - matrix : matrice normalisée entre -80 dB et 0 dB relatifs.
+function spectrogram(canvas, matrix) {
+  const duration = state.data ? state.data.metrics.duration : 0;
+  const rate = state.data ? state.data.metrics.rate : state.rate;
+  heat(canvas, matrix, duration, rate);
+}
+
+// Dessine une courbe scientifique avec grille et axes étiquetés.
+// Paramètres :
+// - canvas : canvas de destination.
+// - values : valeurs de la courbe.
+// - xlabel : étiquette de l’axe horizontal.
+// - ylabel : étiquette de l’axe vertical.
+// - minimum : valeur minimale de l’axe vertical.
+// - maximum : valeur maximale de l’axe vertical.
+function line(canvas, values, xlabel, ylabel, minimum, maximum) {
+  const view = screen(canvas);
+  const context = view.context;
+  context.fillStyle = "#11100e";
+  context.fillRect(0, 0, view.width, view.height);
+  const box = axes(context, view, xlabel, ylabel);
+  context.strokeStyle = "rgba(255,255,255,0.1)";
+  for (let index = 1; index < 4; index += 1) {
+    const y = box.top + box.height * index / 4;
+    context.beginPath();
+    context.moveTo(box.left, y);
+    context.lineTo(box.left + box.width, y);
+    context.stroke();
+  }
+  if (!values || !values.length) {
+    return;
+  }
+  context.strokeStyle = "#d9ff4a";
+  context.lineWidth = 2;
+  context.beginPath();
+  for (let index = 0; index < values.length; index += 1) {
+    const x = box.left + index / Math.max(1, values.length - 1) * box.width;
+    const ratio = (values[index] - minimum) / Math.max(maximum - minimum, 1e-12);
+    const y = box.top + (1 - Math.max(0, Math.min(1, ratio))) * box.height;
+    if (index === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  context.stroke();
+}
+
+// Dessine le profil de bruit estimé en fonction de la fréquence logarithmique.
+// Paramètre :
+// - profile : fréquences et valeurs relatives en décibels.
+function profileChart(profile) {
+  const view = screen(elements.profileChart);
+  const context = view.context;
+  context.fillStyle = "#11100e";
+  context.fillRect(0, 0, view.width, view.height);
+  const box = axes(context, view, "Fréquence (Hz, log)", "dB relatif");
+  if (!profile || !profile.frequency.length) {
+    return;
+  }
+  const frequencies = profile.frequency;
+  const minimum = Math.log10(Math.max(20, frequencies[0]));
+  const maximum = Math.log10(Math.max(21, frequencies[frequencies.length - 1]));
+  context.strokeStyle = "#d9ff4a";
+  context.lineWidth = 2;
+  context.beginPath();
+  for (let index = 0; index < frequencies.length; index += 1) {
+    const x = box.left + (Math.log10(Math.max(20, frequencies[index])) - minimum) / (maximum - minimum) * box.width;
+    const y = box.top + (1 - Math.max(0, Math.min(1, (profile.value[index] + 80) / 80))) * box.height;
+    if (index === 0) {
+      context.moveTo(x, y);
+    } else {
+      context.lineTo(x, y);
+    }
+  }
+  context.stroke();
+}
+
+// Dessine les formes d’onde originale, nettoyée et résiduelle superposées.
+// Paramètre :
+// - progress : progression de lecture comprise entre 0 et 1.
+function overlay(progress = 0) {
+  const view = screen(elements.overlay);
+  const context = view.context;
+  context.fillStyle = "#11100e";
+  context.fillRect(0, 0, view.width, view.height);
+  const duration = state.data ? state.data.metrics.duration : 0;
+  const box = axes(context, view, `${duration.toFixed(1)} s`, "Amplitude");
+  if (!state.data) {
+    return;
+  }
+  const series = [
+    [state.data.waveform.source, "rgba(180,174,160,0.75)"],
+    [state.data.waveform.result, "#d9ff4a"],
+    [state.data.waveform.residual || [], "#ff4d2e"],
+  ];
+  for (const item of series) {
+    const values = item[0];
+    context.strokeStyle = item[1];
+    context.lineWidth = 1.6;
+    context.beginPath();
+    for (let index = 0; index < values.length; index += 1) {
+      const x = box.left + index / Math.max(1, values.length - 1) * box.width;
+      const y = box.top + box.height / 2 - values[index] * box.height * 0.46;
+      if (index === 0) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    }
+    context.stroke();
+  }
+  context.strokeStyle = "#ffffff";
+  context.beginPath();
+  context.moveTo(box.left + progress * box.width, box.top);
+  context.lineTo(box.left + progress * box.width, box.top + box.height);
+  context.stroke();
+}
+
+// Affiche la comparaison numérique des trois modèles.
+// Paramètre :
+// - rows : mesures calculées par le backend pour chaque modèle.
+function compare(rows) {
+  elements.compareBody.replaceChildren();
+  if (!rows || !rows.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = "Nettoyez un audio pour comparer les modèles.";
+    row.append(cell);
+    elements.compareBody.append(row);
+    return;
+  }
+  for (const data of rows) {
+    const row = document.createElement("tr");
+    const values = [
+      labels[data.method] || data.method,
+      data.rms.toFixed(4),
+      data.residual.toFixed(4),
+      data.snr === null ? "—" : `${data.snr.toFixed(2)} dB`,
+    ];
+    for (const value of values) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    elements.compareBody.append(row);
+  }
+}
+
+// Affiche toutes les visualisations du laboratoire d’analyse.
+// Paramètre :
+// - data : élément complet renvoyé par le backend.
+function analysis(data) {
+  const values = data.analysis || {};
+  if (values.params) {
+    elements.frame.value = String(values.params.frame);
+    elements.overlap.value = String(values.params.overlap);
+    elements.profileMode.value = values.params.profile;
+    elements.strength.value = String(Math.round(values.params.strength * 100));
+    elements.strengthValue.textContent = `${elements.strength.value} %`;
+  }
+  overlay(0);
+  profileChart(values.profile);
+  heat(elements.gainChart, values.gain || [], data.metrics.duration, data.metrics.rate);
+  line(elements.voiceChart, values.voice || [], "Temps", "V[m]", 0, 1);
+  line(elements.windowChart, values.window || [], "Échantillons", "w[n]", 0, 1);
+  compare(values.compare || []);
+  if (values.error) {
+    elements.error.textContent = `Erreur STFT → ISTFT : max ${values.error.max.toExponential(2)} · RMS ${values.error.rms.toExponential(2)}`;
+  } else {
+    elements.error.textContent = "Erreur STFT → ISTFT : recalculez cet ancien audio pour l’obtenir.";
+  }
+  updateDelta();
+}
+
+// Met à jour les résolutions temporelle et fréquentielle affichées.
+function updateDelta() {
+  const selected = Number(elements.frame.value);
+  const frame = selected || (state.rate >= 32000 ? 2048 : 1024);
+  const deltaTime = frame / state.rate * 1000;
+  const deltaFrequency = state.rate / frame;
+  elements.delta.textContent = `Δt = ${deltaTime.toFixed(1).replace(".", ",")} ms · Δf = ${deltaFrequency.toFixed(1).replace(".", ",")} Hz`;
+}
+
+// Ajoute les paramètres du laboratoire à une requête de nettoyage.
+// Paramètre :
+// - form : formulaire multipart envoyé au backend.
+function appendParams(form) {
+  form.append("frame", elements.frame.value);
+  form.append("overlap", elements.overlap.value);
+  form.append("strength", String(Number(elements.strength.value) / 100));
+  form.append("profile", elements.profileMode.value);
+}
+
+// Réagit à un changement de paramètre du laboratoire.
+function changedParams() {
+  elements.strengthValue.textContent = `${elements.strength.value} %`;
+  updateDelta();
+  if (state.data) {
+    status("Paramètres modifiés. Cliquez sur Recalculer pour appliquer la nouvelle analyse.");
+  }
+}
+
+// Affiche la formule correspondant à une étape de la chaîne de traitement.
+// Paramètre :
+// - event : événement produit par le bouton de l’étape choisie.
+function stepPick(event) {
+  const steps = {
+    signal: ["Signal observé", "x[n] = s[n] + b[n]", "Le microphone enregistre la somme de la voix propre et du bruit de ventilateur."],
+    frames: ["Découpage en trames", "x_m[n] = x[mH + n],  n = 0…N−1", "Le signal est découpé en trames de N échantillons, avancées de H échantillons à chaque pas. Le recouvrement évite de perdre l’information aux frontières."],
+    window: ["Fenêtre de Hann", "w[n] = 0,5 − 0,5 cos(2πn/(N−1))", "La fenêtre atténue les bords de chaque trame et réduit les discontinuités qui créeraient de fausses fréquences."],
+    stft: ["Transformée de Fourier à court terme", "X[m,k] = Σ_n x[mH+n] w[n] e^(−2iπkn/N)", "Chaque trame devient un spectre complexe : m désigne le temps, k la fréquence. La phase est conservée pour la reconstruction."],
+    profile: ["Profil du bruit", "|B̂[k]| estimé depuis les trames faibles", "Les trames où la voix est absente ou faible donnent une estimation du souffle et du ronronnement par fréquence."],
+    gain: ["Gain spectral", "Ŝ[m,k] = G[m,k] · X[m,k],  0 ≤ G ≤ 1", "Le gain conserve les zones temps-fréquence dominées par la voix et atténue celles dominées par le ventilateur."],
+    istft: ["Reconstruction", "ŝ[n] = overlap-add(ISTFT(Ŝ[m,k]))", "La transformée inverse reconstruit chaque trame, puis les trames recouvrantes sont additionnées et normalisées."],
+    result: ["Signal estimé", "résidu = x[n] − ŝ[n]", "Le résidu montre principalement ce qui a été retiré. S’il contient beaucoup de voix, le nettoyage est trop agressif."],
+  };
+  const step = event.currentTarget.dataset.step;
+  const values = steps[step];
+  if (!values) {
+    return;
+  }
+  for (const button of all("[data-step]")) {
+    button.classList.toggle("active", button.dataset.step === step);
+  }
+  elements.formulaTitle.textContent = values[0];
+  elements.formulaCode.textContent = values[1];
+  elements.formulaText.textContent = values[2];
+}
+
+// Réinitialise les mesures et les visualisations du laboratoire d’analyse.
 function resetDetails() {
   state.data = null;
   for (const node of all("[data-metric]")) {
@@ -308,6 +581,14 @@ function resetDetails() {
   elements.scoreLabel.textContent = "Variation du niveau";
   spectrogram(elements.sourceSpectrum, []);
   spectrogram(elements.resultSpectrum, []);
+  overlay(0);
+  profileChart(null);
+  heat(elements.gainChart, [], 0, state.rate);
+  line(elements.voiceChart, [], "Temps", "V[m]", 0, 1);
+  line(elements.windowChart, [], "Échantillons", "w[n]", 0, 1);
+  compare([]);
+  elements.error.textContent = "Erreur STFT → ISTFT : —";
+  updateDelta();
 }
 
 // Affiche les mesures et les spectrogrammes d’un résultat nettoyé.
@@ -315,6 +596,7 @@ function resetDetails() {
 // - data : élément complet renvoyé par le backend.
 function details(data) {
   state.data = data;
+  state.rate = data.metrics.rate;
   const values = data.metrics;
   one('[data-metric="duration"]').textContent = `${values.duration.toFixed(2)} s`;
   one('[data-metric="rate"]').textContent = `${(values.rate / 1000).toFixed(1)} kHz`;
@@ -328,6 +610,7 @@ function details(data) {
   }
   spectrogram(elements.sourceSpectrum, data.spectrogram.source);
   spectrogram(elements.resultSpectrum, data.spectrogram.result);
+  analysis(data);
 }
 
 // Met à jour le titre, le sous-titre et l’état affiché dans le lecteur.
@@ -358,6 +641,9 @@ function render() {
   elements.duration.textContent = format(duration);
   if (!state.media) {
     draw(state.mode === "result" ? state.resultPeaks : state.sourcePeaks, progress, state.level);
+  }
+  if (state.data) {
+    overlay(progress);
   }
 }
 
@@ -591,7 +877,8 @@ function peaks(buffer) {
 // - blob : fichier WAV mono prêt pour le backend.
 // - title : titre affiché dans le lecteur et l’historique.
 // - values : pics de la forme d’onde.
-function load(blob, title, values) {
+// - rate : fréquence d’échantillonnage de la source, si elle est connue.
+function load(blob, title, values, rate) {
   if (state.objectUrl) {
     URL.revokeObjectURL(state.objectUrl);
   }
@@ -604,6 +891,9 @@ function load(blob, title, values) {
   state.resultPeaks = [];
   state.title = title;
   state.item = null;
+  if (rate) {
+    state.rate = rate;
+  }
   resetDetails();
   heading(title, "Audio original", "Écoutez la source ou lancez le nettoyage avec le modèle choisi.");
   elements.state.textContent = "Prêt";
@@ -622,7 +912,7 @@ async function prepare(blob, title) {
   status("Préparation de la source audio…");
   try {
     const buffer = await decode(blob);
-    load(encode(buffer), title, peaks(buffer));
+    load(encode(buffer), title, peaks(buffer), buffer.sampleRate);
   } catch (error) {
     if (blob.type === "audio/wav" || title.toLowerCase().endsWith(".wav")) {
       load(blob, title, []);
@@ -706,6 +996,7 @@ async function clean() {
     form.append("file", state.source, "source.wav");
     form.append("title", state.title);
     form.append("method", state.method);
+    appendParams(form);
     const data = await request("/api/clean", { method: "POST", body: form });
     const source = state.source;
     show(data);
@@ -726,6 +1017,7 @@ async function demo() {
   try {
     const form = new FormData();
     form.append("method", state.method);
+    appendParams(form);
     const data = await request("/api/demo", { method: "POST", body: form });
     const response = await fetch(data.sourceUrl);
     state.source = await response.blob();
@@ -928,6 +1220,12 @@ function selectMethod(method) {
   for (const button of all("[data-method]")) {
     button.querySelector("b").textContent = button.dataset.method === method ? "✓" : "";
   }
+  const formulas = {
+    hybrid: "Hybride : G = sqrt(G_Wiener · G_soustraction), avec masque de voix et seconde passe dans les silences.",
+    wiener: "Wiener : G = P_voix / (P_voix + P_bruit), où les puissances sont estimées par fréquence.",
+    subtract: "Soustraction spectrale : |Ŝ|² = max(|X|² − |B̂|², plancher), phase de X conservée.",
+  };
+  elements.methodFormula.textContent = formulas[method] || "";
 }
 
 // Réagit au choix d’un modèle dans le menu.
@@ -1034,11 +1332,9 @@ async function record() {
 function resize() {
   render();
   if (state.data) {
-    spectrogram(elements.sourceSpectrum, state.data.spectrogram.source);
-    spectrogram(elements.resultSpectrum, state.data.spectrogram.result);
+    details(state.data);
   } else {
-    spectrogram(elements.sourceSpectrum, []);
-    spectrogram(elements.resultSpectrum, []);
+    resetDetails();
   }
 }
 
@@ -1068,6 +1364,14 @@ function bind() {
   for (const button of all("[data-method]")) {
     button.addEventListener("click", select);
   }
+  for (const button of all("[data-step]")) {
+    button.addEventListener("click", stepPick);
+  }
+  elements.frame.addEventListener("change", changedParams);
+  elements.overlap.addEventListener("change", changedParams);
+  elements.profileMode.addEventListener("change", changedParams);
+  elements.strength.addEventListener("input", changedParams);
+  elements.recalc.addEventListener("click", clean);
 }
 
 // Initialise l’interface, vérifie le backend et charge l’historique SQLite.

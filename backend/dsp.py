@@ -85,17 +85,23 @@ def smooth(values):
 
 
 # Estime le souffle ou le bruit de ventilateur depuis les trames les plus faibles.
-# Paramètre :
+# Paramètres :
 # - magnitude : magnitudes de la STFT.
+# - mode : estimation automatique ou depuis le début de l’audio.
+# - count : nombre de trames initiales pour le mode début.
 # Retour :
 # - Un profil de bruit lissé, avec une valeur par fréquence.
-def profile(magnitude):
-    energy = np.mean(magnitude ** 2, axis=1)
-    count = max(3, int(np.ceil(magnitude.shape[0] * 0.25)))
-    quiet = np.argsort(energy)[:count]
-    median = np.median(magnitude[quiet], axis=0)
-    percentile = np.percentile(magnitude, 15, axis=0)
-    estimate = np.maximum(median * 0.92, percentile * 0.88)
+def profile(magnitude, mode="auto", count=1):
+    if mode == "start":
+        selected = magnitude[:max(1, min(count, magnitude.shape[0]))]
+        estimate = np.median(selected, axis=0)
+    else:
+        energy = np.mean(magnitude ** 2, axis=1)
+        quiet_count = max(3, int(np.ceil(magnitude.shape[0] * 0.25)))
+        quiet = np.argsort(energy)[:quiet_count]
+        median = np.median(magnitude[quiet], axis=0)
+        percentile = np.percentile(magnitude, 15, axis=0)
+        estimate = np.maximum(median * 0.92, percentile * 0.88)
     return np.maximum(smooth(estimate), 1e-10)
 
 
@@ -123,9 +129,10 @@ def voice(magnitude, noise):
 # - noise : profil spectral du bruit.
 # - mask : probabilité de voix pour chaque trame.
 # - method : modèle choisi, hybride, Wiener ou soustraction spectrale.
+# - strength : intensité de réduction comprise entre 0 et 1.
 # Retour :
 # - Une matrice de gains lissée comprise entre 0 et 1.
-def gain(magnitude, noise, mask, method):
+def gain(magnitude, noise, mask, method, strength=1.0):
     power = magnitude ** 2
     floor = noise[None, :] ** 2
     wiener = np.maximum(power - floor, 0.0) / np.maximum(power, 1e-12)
@@ -143,6 +150,7 @@ def gain(magnitude, noise, mask, method):
         base = 0.04
     limit = base + mask[:, None] * (0.14 - base)
     result = np.maximum(np.clip(result, 0.0, 1.0), limit)
+    result = (1.0 - strength) + strength * result
     return np.clip(smooth(result), 0.0, 1.0)
 
 
@@ -150,17 +158,61 @@ def gain(magnitude, noise, mask, method):
 # Paramètres :
 # - spectrum : spectre obtenu après la première passe.
 # - mask : probabilité de voix pour chaque trame.
+# - strength : intensité de réduction comprise entre 0 et 1.
 # Retour :
 # - Le spectre après suppression douce du bruit résiduel dans les silences.
-def polish(spectrum, mask):
+def polish(spectrum, mask, strength=1.0):
     magnitude = np.abs(spectrum)
     noise = profile(magnitude)
     power = magnitude ** 2
     residual = np.maximum(power - noise[None, :] ** 2, 0.0)
     residual = residual / np.maximum(power, 1e-12)
     silence = 1.0 - mask[:, None]
-    result = 1.0 - silence * 0.72 * (1.0 - np.clip(residual, 0.0, 1.0))
+    result = 1.0 - strength * silence * 0.72 * (1.0 - np.clip(residual, 0.0, 1.0))
     return spectrum * np.clip(smooth(result), 0.03, 1.0)
+
+
+# Applique le gain spectral puis la seconde passe dans les silences.
+# Paramètres :
+# - spectrum : spectre complexe du signal bruité.
+# - magnitude : magnitudes du signal bruité.
+# - noise : profil spectral du bruit.
+# - mask : probabilité de voix pour chaque trame.
+# - method : modèle de nettoyage choisi.
+# - strength : intensité de réduction comprise entre 0 et 1.
+# Retour :
+# - Le spectre nettoyé complet, incluant la seconde passe.
+def apply(spectrum, magnitude, noise, mask, method, strength):
+    cleaned = spectrum * gain(magnitude, noise, mask, method, strength)
+    return polish(cleaned, mask, strength)
+
+
+# Réduit une matrice temps-fréquence pour l’affichage dans le laboratoire.
+# Paramètres :
+# - values : matrice de forme (trames, fréquences).
+# - rows : nombre de bandes de fréquences affichées.
+# - cols : nombre d’instants affichés.
+# Retour :
+# - Une matrice réduite, fréquences élevées en premier.
+def matrix(values, rows=96, cols=160):
+    data = np.asarray(values, dtype=np.float64).T
+    row = np.linspace(0, data.shape[0] - 1, min(rows, data.shape[0])).astype(int)
+    col = np.linspace(0, data.shape[1] - 1, min(cols, data.shape[1])).astype(int)
+    return np.round(data[row][:, col][::-1], 3).tolist()
+
+
+# Réduit une courbe à un nombre de points adapté à l’affichage.
+# Paramètres :
+# - values : valeurs de la courbe.
+# - points : nombre maximal de points affichés.
+# Retour :
+# - Une liste de valeurs arrondies.
+def curve(values, points=240):
+    data = np.asarray(values, dtype=np.float64).reshape(-1)
+    if data.size == 0:
+        return []
+    index = np.linspace(0, data.size - 1, min(points, data.size)).astype(int)
+    return np.round(data[index], 4).tolist()
 
 
 # Calcule la valeur efficace d’un signal.
@@ -200,34 +252,101 @@ def level(source, result):
     return result
 
 
+# Compare les trois modèles avec les mêmes paramètres d’analyse.
+# Paramètres :
+# - signal : signal original.
+# - rate : fréquence d’échantillonnage en hertz.
+# - spectrum : spectre complexe du signal original.
+# - magnitude : magnitudes du signal original.
+# - noise : profil spectral du bruit.
+# - mask : probabilité de voix pour chaque trame.
+# - frame : taille des trames STFT.
+# - hop : distance entre deux trames successives.
+# - strength : intensité de réduction comprise entre 0 et 1.
+# - reference : signal propre connu pour la démonstration, sinon None.
+# Retour :
+# - Une liste de mesures par modèle, avec SNR lorsque la référence est connue.
+def compare(signal, rate, spectrum, magnitude, noise, mask, frame, hop, strength, reference):
+    rows = []
+    for method in ("hybrid", "wiener", "subtract"):
+        cleaned = apply(spectrum, magnitude, noise, mask, method, strength)
+        result = level(signal, istft(cleaned, frame, hop, signal.size))
+        row = {
+            "method": method,
+            "rms": round(rms(result), 5),
+            "residual": round(rms(signal - result), 5),
+            "snr": round(snr(reference, result), 2) if reference is not None else None,
+        }
+        rows.append(row)
+    return rows
+
+
 # Nettoie un signal contenant principalement un souffle ou un bruit de ventilateur.
 # Paramètres :
 # - signal : échantillons mono normalisés.
 # - rate : fréquence d’échantillonnage en hertz.
 # - method : modèle choisi, hybride, Wiener ou soustraction spectrale.
+# - frame : taille de trame imposée, ou 0 pour le choix automatique.
+# - overlap : recouvrement des trames en pourcentage, 50 ou 75.
+# - strength : intensité de réduction comprise entre 0 et 1.
+# - mode : estimation du bruit automatique ou depuis le début.
+# - reference : signal propre connu pour la démonstration, sinon None.
 # Retour :
-# - Un dictionnaire contenant le résultat, les mesures et les visualisations.
-def clean(signal, rate, method):
+# - Un dictionnaire contenant le résultat, les mesures et toutes les données d’analyse.
+def clean(signal, rate, method, frame=0, overlap=75, strength=1.0, mode="auto", reference=None):
     signal = np.asarray(signal, dtype=np.float64).reshape(-1)
-    frame = 2048 if rate >= 32000 else 1024
-    hop = frame // 4
+    frame = frame or (2048 if rate >= 32000 else 1024)
+    hop = frame // 2 if overlap == 50 else frame // 4
     spectrum = stft(signal, frame, hop)
     magnitude = np.abs(spectrum)
-    noise = profile(magnitude)
+    count = max(1, int(rate * 0.5 / hop))
+    noise = profile(magnitude, mode, count)
     mask = voice(magnitude, noise)
-    cleaned = spectrum * gain(magnitude, noise, mask, method)
-    cleaned = polish(cleaned, mask)
+    cleaned = apply(spectrum, magnitude, noise, mask, method, strength)
     result = level(signal, istft(cleaned, frame, hop, signal.size))
+    rebuilt = istft(spectrum, frame, hop, signal.size)
+    effective = np.clip(np.abs(cleaned) / np.maximum(magnitude, 1e-10), 0.0, 1.0)
+    frequencies = np.fft.rfftfreq(frame, 1 / rate)
+    profile_db = 20 * np.log10(np.maximum(noise, 1e-12))
+    profile_db = profile_db - np.max(profile_db)
+    index = np.linspace(0, frequencies.size - 1, min(180, frequencies.size)).astype(int)
+    maximum = np.max(20 * np.log10(np.maximum(magnitude, 1e-12)))
     return {
         "signal": result,
         "metrics": summary(signal, result, rate),
         "waveform": {
             "source": waveform(signal),
             "result": waveform(result),
+            "residual": waveform(signal - result),
         },
         "spectrogram": {
-            "source": spectrogram(magnitude),
-            "result": spectrogram(np.abs(cleaned)),
+            "source": spectrogram(magnitude, maximum),
+            "result": spectrogram(np.abs(cleaned), maximum),
+            "min": -80,
+            "max": 0,
+        },
+        "analysis": {
+            "params": {
+                "frame": int(frame),
+                "hop": int(hop),
+                "overlap": int(overlap),
+                "strength": float(strength),
+                "profile": mode,
+                "deltaTime": round(frame / rate * 1000, 2),
+                "deltaFrequency": round(rate / frame, 2),
+            },
+            "profile": {
+                "frequency": np.round(frequencies[index], 1).tolist(),
+                "value": np.round(profile_db[index], 2).tolist(),
+            },
+            "gain": matrix(effective),
+            "voice": curve(mask),
+            "window": curve(window(frame), 160),
+            "error": {
+                "max": float(np.max(np.abs(rebuilt - signal))),
+                "rms": float(rms(rebuilt - signal)),
+            },
+            "compare": compare(signal, rate, spectrum, magnitude, noise, mask, frame, hop, strength, reference),
         },
     }
 
@@ -271,19 +390,18 @@ def waveform(signal, points=240):
     return values
 
 
-# Convertit des magnitudes STFT en spectrogramme normalisé pour l’interface.
-# Paramètre :
+# Convertit des magnitudes STFT en spectrogramme sur une échelle dB commune.
+# Paramètres :
 # - magnitude : magnitudes de forme (trames, fréquences).
+# - maximum : niveau maximal de référence en décibels, partagé avant et après.
 # Retour :
-# - Une matrice de valeurs comprises entre 0 et 1.
-def spectrogram(magnitude):
-    values = np.log1p(np.maximum(magnitude, 0.0)).T
-    rows = np.linspace(0, values.shape[0] - 1, min(96, values.shape[0])).astype(int)
-    cols = np.linspace(0, values.shape[1] - 1, min(160, values.shape[1])).astype(int)
-    values = values[rows][:, cols]
-    low, high = np.percentile(values, [5, 99])
-    values = np.clip((values - low) / max(high - low, 1e-12), 0.0, 1.0)
-    return np.round(values[::-1], 3).tolist()
+# - Une matrice normalisée entre -80 dB et 0 dB relatifs.
+def spectrogram(magnitude, maximum=None):
+    values = 20 * np.log10(np.maximum(magnitude, 1e-12))
+    if maximum is None:
+        maximum = np.max(values)
+    values = np.clip((values - maximum + 80) / 80, 0.0, 1.0)
+    return matrix(values)
 
 
 # Calcule le SNR lorsque le signal propre de référence est connu.

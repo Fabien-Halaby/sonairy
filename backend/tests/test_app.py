@@ -38,7 +38,14 @@ def test_history():
     response = client.post(
         "/api/clean",
         files=files,
-        data={"title": "Test ventilateur", "method": "hybrid"},
+        data={
+            "title": "Test ventilateur",
+            "method": "hybrid",
+            "frame": "512",
+            "overlap": "50",
+            "strength": "0.8",
+            "profile": "start",
+        },
     )
     assert response.status_code == 200
     item = response.json()
@@ -48,7 +55,20 @@ def test_history():
     assert history[0]["id"] == item["id"]
     detail = client.get(f"/api/history/{item['id']}").json()
     assert detail["waveform"]["result"]
+    assert detail["waveform"]["residual"]
     assert detail["spectrogram"]["result"]
+    assert detail["spectrogram"]["min"] == -80
+    assert detail["spectrogram"]["max"] == 0
+    analysis = detail["analysis"]
+    assert analysis["params"]["frame"] == 512
+    assert analysis["params"]["hop"] == 256
+    assert analysis["params"]["profile"] == "start"
+    assert analysis["gain"]
+    assert analysis["voice"]
+    assert analysis["window"]
+    assert analysis["profile"]["frequency"]
+    assert len(analysis["compare"]) == 3
+    assert analysis["error"]["max"] < 1e-10
     audio = client.get(item["resultUrl"])
     assert audio.status_code == 200
     exported = client.get(f"/api/audio/{item['id']}/export")
@@ -66,6 +86,7 @@ def test_demo():
     assert response.status_code == 200
     item = response.json()
     assert item["metrics"]["afterSnr"] > item["metrics"]["beforeSnr"] + 3
+    assert all(row["snr"] is not None for row in item["analysis"]["compare"])
     assert client.get("/api/history").json()[0]["id"] == item["id"]
 
 
@@ -77,3 +98,8 @@ def test_frontend():
     assert len(names) == len(set(names))
     assert "if (state.icon !== playing)" in text
     assert "Math.floor(view.width / 5)" in text
+    assert "appendParams(form)" in text
+    assert "function stepPick" in text
+    html = (path.parent / "index.html").read_text()
+    for identifier in ("overlay", "profile-chart", "gain-chart", "voice-chart", "window-chart", "compare-body", "recalc"):
+        assert f'id="{identifier}"' in html

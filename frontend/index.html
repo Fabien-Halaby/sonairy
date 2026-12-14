@@ -91,23 +91,122 @@
 
         <p class="status" id="status" role="status">Importez un fichier ou enregistrez votre voix avec le ventilateur en fond.</p>
 
-        <details class="details" id="details">
-          <summary>Détails <span>Mesures et spectrogrammes</span></summary>
+        <details class="details" id="details" open>
+          <summary>Analyse numérique <span>Mathématiques et visualisations</span></summary>
+
+          <div class="model-box">
+            <div>
+              <span>Modèle du problème</span>
+              <strong>x[n] = s[n] + b[n]</strong>
+              <p>On observe la voix et le ventilateur mélangés. L’objectif est d’estimer s[n] sans connaître séparément s[n] et b[n].</p>
+            </div>
+            <div>
+              <span>Estimation</span>
+              <strong>ŝ[n] = ISTFT(G[m,k] · X[m,k])</strong>
+              <p>Le gain G conserve les zones dominées par la voix et atténue celles dominées par le bruit.</p>
+            </div>
+          </div>
+
+          <div class="chain" aria-label="Chaîne de traitement">
+            <button class="active" type="button" data-step="signal">Signal</button>
+            <button type="button" data-step="frames">Trames</button>
+            <button type="button" data-step="window">Hann</button>
+            <button type="button" data-step="stft">STFT</button>
+            <button type="button" data-step="profile">Bruit</button>
+            <button type="button" data-step="gain">Gain</button>
+            <button type="button" data-step="istft">ISTFT</button>
+            <button type="button" data-step="result">Résultat</button>
+          </div>
+          <div class="formula">
+            <strong id="formula-title">Signal observé</strong>
+            <code id="formula-code">x[n] = s[n] + b[n]</code>
+            <p id="formula-text">Le microphone enregistre la somme de la voix propre et du bruit de ventilateur.</p>
+          </div>
+
+          <div class="params">
+            <label>
+              <span>Taille de trame</span>
+              <select id="frame">
+                <option value="0" selected>Automatique</option>
+                <option value="512">512</option>
+                <option value="1024">1024</option>
+                <option value="2048">2048</option>
+              </select>
+            </label>
+            <label>
+              <span>Recouvrement</span>
+              <select id="overlap">
+                <option value="50">50 %</option>
+                <option value="75" selected>75 %</option>
+              </select>
+            </label>
+            <label>
+              <span>Profil du bruit</span>
+              <select id="profile-mode">
+                <option value="auto" selected>Trames faibles</option>
+                <option value="start">Début de l’audio</option>
+              </select>
+            </label>
+            <label>
+              <span>Intensité <strong id="strength-value">100 %</strong></span>
+              <input id="strength" type="range" min="0" max="100" step="5" value="100">
+            </label>
+            <div class="delta">
+              <span>Résolutions</span>
+              <strong id="delta">Δt = 64 ms · Δf = 15,6 Hz</strong>
+            </div>
+            <button class="button primary" id="recalc" type="button" disabled>Recalculer</button>
+          </div>
+
           <div class="metrics">
             <div><span>Durée</span><strong data-metric="duration">—</strong></div>
             <div><span>Échantillonnage</span><strong data-metric="rate">—</strong></div>
             <div><span>RMS avant → après</span><strong data-metric="rms">—</strong></div>
             <div><span id="score-label">Variation du niveau</span><strong data-metric="score">—</strong></div>
           </div>
-          <div class="spectra">
-            <figure>
-              <canvas id="source-spectrum" width="640" height="288"></canvas>
-              <figcaption>Original</figcaption>
+
+          <div class="charts">
+            <figure class="wide">
+              <figcaption>Signal original, signal nettoyé et résidu retiré</figcaption>
+              <canvas id="overlay" width="960" height="260"></canvas>
+              <div class="legend"><span class="source">Original</span><span class="result">Nettoyé</span><span class="residual">Résidu x[n] − ŝ[n]</span></div>
             </figure>
             <figure>
-              <canvas id="result-spectrum" width="640" height="288"></canvas>
-              <figcaption>Nettoyé</figcaption>
+              <figcaption>Spectrogramme original · échelle commune</figcaption>
+              <canvas id="source-spectrum" width="640" height="300"></canvas>
             </figure>
+            <figure>
+              <figcaption>Spectrogramme nettoyé · −80 à 0 dB</figcaption>
+              <canvas id="result-spectrum" width="640" height="300"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Profil du bruit estimé |B̂(f)|</figcaption>
+              <canvas id="profile-chart" width="640" height="300"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Carte du gain G[m,k] · 0 supprime, 1 conserve</figcaption>
+              <canvas id="gain-chart" width="640" height="300"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Masque de voix V[m]</figcaption>
+              <canvas id="voice-chart" width="640" height="300"></canvas>
+            </figure>
+            <figure>
+              <figcaption>Fenêtre de Hann et reconstruction</figcaption>
+              <canvas id="window-chart" width="640" height="300"></canvas>
+              <p class="chart-note" id="error">Erreur STFT → ISTFT : —</p>
+            </figure>
+          </div>
+
+          <div class="compare-box">
+            <div>
+              <h3>Comparaison des modèles</h3>
+              <p id="method-formula">Hybride : G = sqrt(G_Wiener · G_soustraction), avec protection de la voix.</p>
+            </div>
+            <table>
+              <thead><tr><th>Modèle</th><th>RMS</th><th>Résidu RMS</th><th>SNR démo</th></tr></thead>
+              <tbody id="compare-body"><tr><td colspan="4">Nettoyez un audio pour comparer les modèles.</td></tr></tbody>
+            </table>
           </div>
         </details>
       </section>

@@ -19,7 +19,7 @@ Le projet est volontairement simple :
 5. Comparer **Original** et **Nettoyé** dans le même lecteur, sans perdre la position de lecture.
 6. Exporter le résultat si nécessaire. Le nom original est conservé avec `_cleaned` à la fin, par exemple `hira.mp3` devient `hira_cleaned.mp3`.
 
-Les mesures et spectrogrammes sont rangés dans **Détails** pour garder l’interface principale minimaliste.
+Le lecteur reste minimaliste. La partie **Analyse numérique** contient le laboratoire complet : modèle, formules, paramètres STFT, visualisations et comparaison des modèles.
 
 ## Historique
 
@@ -59,6 +59,23 @@ La chaîne de traitement est :
 7. seconde passe douce dans les silences pour retirer le souffle restant ;
 8. reconstruction par ISTFT et overlap-add normalisé ;
 9. correction prudente du niveau final.
+
+## Laboratoire d’analyse numérique
+
+Le laboratoire visualise toutes les étapes du calcul :
+
+- chaîne de traitement cliquable avec formules ;
+- taille de trame, recouvrement, intensité et mode d’estimation du bruit modifiables ;
+- résolutions `Δt = N / Fe` et `Δf = Fe / N` ;
+- formes d’onde originale, nettoyée et résiduelle superposées ;
+- spectrogrammes avant/après sur une échelle dB commune, avec axes temps et fréquence ;
+- profil du bruit estimé `|B̂(f)|` ;
+- carte du gain effectif `G[m,k]`, seconde passe incluse ;
+- masque de voix `V[m]` ;
+- fenêtre de Hann et erreur de reconstruction STFT → ISTFT ;
+- comparaison Hybride, Wiener et Soustraction, avec SNR sur la démonstration synthétique.
+
+Les anciennes entrées d’historique restent lisibles. Pour obtenir leurs visualisations complètes, il suffit de les recalculer.
 
 ## Structure
 
@@ -119,10 +136,11 @@ pytest
 ## API
 
 - `GET /api/health` : état du backend ;
-- `POST /api/clean` : nettoie un WAV et l’ajoute à l’historique ;
+- `POST /api/clean` : nettoie un WAV avec `method`, `frame`, `overlap`, `strength` et `profile`, puis l’ajoute à l’historique ;
 - `POST /api/demo` : génère, nettoie et enregistre la démonstration ;
 - `GET /api/history` : liste l’historique ;
 - `GET /api/history/{id}` : recharge un élément complet ;
 - `DELETE /api/history/{id}` : supprime un élément ;
 - `GET /api/audio/{id}/source` : fichier original ;
-- `GET /api/audio/{id}/result` : fichier nettoyé.
+- `GET /api/audio/{id}/result` : fichier nettoyé ;
+- `GET /api/audio/{id}/export` : export MP3 du résultat.
