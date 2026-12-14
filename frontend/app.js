@@ -59,6 +59,7 @@ const elements = {
   windowChart: one("#window-chart"),
   error: one("#error"),
   compareBody: one("#compare-body"),
+  compareHead: one("#compare-head"),
   methodFormula: one("#method-formula"),
 };
 
@@ -464,32 +465,48 @@ function overlay(progress = 0) {
   context.stroke();
 }
 
-// Affiche la comparaison numérique des trois modèles.
+// Affiche la comparaison des trois méthodes avec des barres lisibles.
 // Paramètre :
 // - rows : mesures calculées par le backend pour chaque modèle.
 function compare(rows) {
+  elements.compareHead.replaceChildren();
   elements.compareBody.replaceChildren();
   if (!rows || !rows.length) {
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-    cell.colSpan = 4;
-    cell.textContent = "—";
-    row.append(cell);
-    elements.compareBody.append(row);
     return;
   }
+  const clarity = rows.some((row) => row.snr !== null);
+  const head = document.createElement("tr");
+  const titles = clarity ? ["Méthode", "Style", "Bruit retiré", "Clarté démo"] : ["Méthode", "Style", "Bruit retiré"];
+  for (const title of titles) {
+    const cell = document.createElement("th");
+    cell.textContent = title;
+    head.append(cell);
+  }
+  elements.compareHead.append(head);
+  const styles = {
+    hybrid: "Équilibré",
+    wiener: "Doux",
+    subtract: "Fort",
+  };
+  const maximum = Math.max(...rows.map((row) => row.residual), 1e-12);
   for (const data of rows) {
     const row = document.createElement("tr");
-    const values = [
-      labels[data.method] || data.method,
-      data.rms.toFixed(4),
-      data.residual.toFixed(4),
-      data.snr === null ? "—" : `${data.snr.toFixed(2)} dB`,
-    ];
-    for (const value of values) {
-      const cell = document.createElement("td");
-      cell.textContent = value;
-      row.append(cell);
+    const name = document.createElement("td");
+    name.textContent = labels[data.method] || data.method;
+    const style = document.createElement("td");
+    style.textContent = styles[data.method] || "";
+    const removed = document.createElement("td");
+    const bar = document.createElement("span");
+    bar.className = "removed-bar";
+    const fill = document.createElement("span");
+    fill.style.width = `${Math.round(data.residual / maximum * 100)}%`;
+    bar.append(fill);
+    removed.append(bar);
+    row.append(name, style, removed);
+    if (clarity) {
+      const score = document.createElement("td");
+      score.textContent = data.snr === null ? "Non mesurée" : `${data.snr.toFixed(1)} dB`;
+      row.append(score);
     }
     elements.compareBody.append(row);
   }
@@ -516,7 +533,7 @@ function analysis(data) {
   if (values.error) {
     elements.error.textContent = values.error.max < 1e-9 ? "Contrôle : parfait" : "Contrôle : très bon";
   } else {
-    elements.error.textContent = "Contrôle : —";
+    elements.error.textContent = "Contrôle : en attente";
   }
   updateDelta();
 }
@@ -554,7 +571,7 @@ function resetDetails() {
   state.data = null;
   elements.details.classList.remove("has-data");
   for (const node of all("[data-metric]")) {
-    node.textContent = "—";
+    node.textContent = "·";
   }
   elements.scoreLabel.textContent = "Variation du niveau";
   spectrogram(elements.sourceSpectrum, []);
@@ -565,7 +582,7 @@ function resetDetails() {
   line(elements.voiceChart, [], "Temps", "Voix", 0, 1);
   line(elements.windowChart, [], "Découpage", "Niveau", 0, 1);
   compare([]);
-  elements.error.textContent = "Contrôle : —";
+  elements.error.textContent = "Contrôle : en attente";
   updateDelta();
 }
 

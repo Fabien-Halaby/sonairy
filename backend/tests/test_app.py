@@ -114,6 +114,9 @@ def test_frontend():
         assert term not in html
         assert term not in text
     assert "Résultat en images" in html
+    assert "—" not in html
+    assert "—" not in text
+    assert "removed-bar" in text
     assert "Voir comment le nettoyage fonctionne" not in html
     assert "Dans l’enregistrement" not in html
     css = (path.parent / "style.css").read_text()

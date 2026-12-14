@@ -144,10 +144,10 @@
             </div>
 
             <div class="metrics">
-              <div><span>Durée</span><strong data-metric="duration">—</strong></div>
-              <div><span>Niveau</span><strong data-metric="rms">—</strong></div>
-              <div><span id="score-label">Clarté</span><strong data-metric="score">—</strong></div>
-              <div hidden><span>Qualité</span><strong data-metric="rate">—</strong></div>
+              <div><span>Durée</span><strong data-metric="duration">·</strong></div>
+              <div><span>Niveau</span><strong data-metric="rms">·</strong></div>
+              <div><span id="score-label">Clarté</span><strong data-metric="score">·</strong></div>
+              <div hidden><span>Qualité</span><strong data-metric="rate">·</strong></div>
             </div>
 
             <div class="charts">
@@ -184,7 +184,7 @@
                 <figure>
                   <figcaption>Bords adoucis</figcaption>
                   <canvas id="window-chart" width="640" height="300"></canvas>
-                  <p class="chart-note" id="error">Contrôle : —</p>
+                  <p class="chart-note" id="error">Contrôle : en attente</p>
                 </figure>
               </div>
             </details>
@@ -195,8 +195,8 @@
                 <p id="method-formula">Hybride : un équilibre entre douceur et suppression du bruit.</p>
               </div>
               <table>
-                <thead><tr><th>Méthode</th><th>Niveau</th><th>Retiré</th><th>Clarté</th></tr></thead>
-                <tbody id="compare-body"><tr><td colspan="4">—</td></tr></tbody>
+                <thead id="compare-head"></thead>
+                <tbody id="compare-body"></tbody>
               </table>
             </div>
           </div>
